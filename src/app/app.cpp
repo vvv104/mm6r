@@ -10,6 +10,7 @@
 #include "mm6r/app/title_flow.h"
 #include "mm6r/app/title_screens.h"
 #include "mm6r/assets/asset_catalog.h"
+#include "mm6r/assets/still_water.h"
 #include "mm6r/audio/mixer.h"
 #include "mm6r/audio/sound_bank.h"
 #include "mm6r/core/log.h"
@@ -296,6 +297,30 @@ int run(int argc, char** argv) {
     }
     catalog.value().setOwnImages(ownFiles().ui / "images");
     // The art pack beside the program, among mm6r's own files (07).
+    // The kinds of fire of ours (05-rendering.md).
+    {
+        const auto file = ownFiles().ui / "fires.json";
+        const auto text = readText(file);
+        if (auto kinds = assets::parseFireKinds(text, file.generic_string())) {
+            catalog.value().setFireKinds(std::move(kinds).value());
+        } else {
+            core::logger("app")->warn("fires: {}: {}", kinds.error().message, kinds.error().context);
+        }
+        if (auto lights = assets::parseObjectLights(text, file.generic_string())) {
+            catalog.value().setObjectLights(std::move(lights).value());
+        } else {
+            core::logger("app")->warn("fires: {}: {}", lights.error().message, lights.error().context);
+        }
+    }
+    // The dungeons' still water (05-rendering.md).
+    {
+        const auto file = ownFiles().ui / "water.json";
+        if (auto still = assets::parseStillWater(readText(file), file.generic_string())) {
+            catalog.value().setStillWater(std::move(still).value());
+        } else {
+            core::logger("app")->warn("water: {}: {}", still.error().message, still.error().context);
+        }
+    }
     if (auto pack = assets::ArtPack::open(ownFiles().written / "art")) {
         catalog.value().setArtPack(std::move(pack).value());
     } else {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mm6r/assets/art_pack.h"
+#include "mm6r/assets/fire_sprites.h"
 #include "mm6r/assets/made_images.h"
 #include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
@@ -139,6 +140,15 @@ public:
     // The art pack (07): what stands for the original's pictures.
     void setArtPack(ArtPack pack) { m_artPack = std::move(pack); }
     [[nodiscard]] const ArtPack& artPack() const noexcept { return m_artPack; }
+    // The kinds of fire of ours (ui/fires.json); none, no fire of ours.
+    void setFireKinds(std::vector<FireKind> kinds) { m_fireKinds = std::move(kinds); }
+    [[nodiscard]] std::span<const FireKind> fireKinds() const noexcept { return m_fireKinds; }
+    // The lights of objects that burn (ui/fires.json "objects").
+    void setObjectLights(std::vector<ObjectLight> lights) { m_objectLights = std::move(lights); }
+    [[nodiscard]] std::span<const ObjectLight> objectLights() const noexcept { return m_objectLights; }
+    // The textures of the dungeons' still water (parseStillWater).
+    void setStillWater(std::vector<std::string> textures) { m_stillWater = std::move(textures); }
+    [[nodiscard]] std::span<const std::string> stillWater() const noexcept { return m_stillWater; }
 
 private:
     // The descriptor tables of icons.lod besides dsft.bin.
@@ -171,6 +181,9 @@ private:
     MadeImages m_made;
     ArtPack m_artPack;
     std::filesystem::path m_ownImages;
+    std::vector<FireKind> m_fireKinds;
+    std::vector<ObjectLight> m_objectLights;
+    std::vector<std::string> m_stillWater;
     std::vector<data::VidArchive> m_videos;
     std::array<std::vector<std::string>, 3> m_names;
     std::vector<std::size_t> m_animations;

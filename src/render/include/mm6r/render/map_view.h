@@ -4,12 +4,14 @@
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/indoor_sprites.h"
+#include "mm6r/assets/still_water.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/staged_work.h"
 #include "mm6r/core/types.h"
 #include "mm6r/data/map_files.h"
 #include "mm6r/data/object_lists.h"
 #include "mm6r/render/camera.h"
+#include "mm6r/render/fire_effects.h"
 #include "mm6r/render/indoor_scene.h"
 #include "mm6r/render/outdoor_background.h"
 #include "mm6r/render/shadow_map.h"
@@ -192,12 +194,16 @@ private:
     // The size of a texture, looked up once.
     std::optional<IVec2> sizeOf(std::string_view texture);
     void remakeScene();
+    // m_lights without the original's lights at our fires that light.
+    void dropFireLights();
 
     const assets::AssetCatalog* m_catalog;
     std::unique_ptr<IndoorScene> m_scene;
     std::unique_ptr<OutdoorBackground> m_background; // outdoors, if its textures load
     std::unique_ptr<SpriteBillboards> m_billboards;
-    std::unique_ptr<ShadowMap> m_shadows; // outdoors, where the GPU can
+    std::unique_ptr<FireEffects> m_fireEffects;
+    std::unique_ptr<FireShadows> m_fireShadows; // where the GPU can
+    std::unique_ptr<ShadowMap> m_shadows;       // outdoors, where the GPU can
     // The picture of the world mirrored under the water (outdoors).
     struct Reflection;
     std::shared_ptr<Reflection> m_reflection; // shared: its type is the source's alone
@@ -215,6 +221,19 @@ private:
     // view; and where that water falls into the pool (IndoorLighting::splashes).
     std::map<std::string, std::vector<std::string>, std::less<>> m_falling;
     std::vector<Vec4> m_splashes;
+    // The decorations that burn (assets/fire_sprites.h): their pictures whose
+    // changing pixels are the flame, taken out, each with its group's
+    // pictures of the same view; and the fires drawn on them instead.
+    std::map<std::string, std::vector<std::string>, std::less<>> m_flames;
+    // Of those, the ones made steady (assets::steadyWithoutFlame), with their
+    // kind of fire (AssetCatalog::fireKinds, which outlives the view).
+    std::map<std::string, const assets::FireKind*, std::less<>> m_steadyFlames;
+    std::vector<Fire> m_fires;
+    // Where the fires that light stand (their decorations' feet), whose own
+    // lights of the original are left out (dropFireLights); and the fires'
+    // lights of the frame.
+    std::vector<Vec3> m_fireFeet;
+    std::vector<assets::FireLight> m_fireLights;
     Vec3 m_low{0.0f}; // the world's box, for the shadows' depth
     Vec3 m_high{0.0f};
     // Outdoors: the fog beyond the edge, as deep as the rest of the terrain.
@@ -222,13 +241,32 @@ private:
     Vec2 m_fogEdge{0.0f, 1.0f};
     Vec2 m_waterFlow{0.0f};
     Vec3 m_waterColour{0.0f};
+    // Indoors: the pools of still water, the one nearest mirroring the world.
+    std::vector<assets::StillPool> m_stillPools;
     std::optional<data::BlvMap> m_indoor;
     assets::WorldMesh m_mesh; // as drawn
     std::map<std::string, std::optional<IVec2>, std::less<>> m_textureSizes;
     std::vector<assets::SpritePlacement> m_sprites; // decorations and monsters
     std::vector<assets::SpritePlacement> m_objects; // items on the ground
-    std::vector<assets::SpritePlacement> m_marks;   // of hits
-    std::optional<std::size_t> m_outline;           // setOutline
+    // The objects that burn (AssetCatalog::objectLights) as last set: their
+    // light's kind, where they are, their sector and a burst's life left.
+    struct BurningObject {
+        const assets::ObjectLight* kind = nullptr;
+        Vec3 position{0.0f};
+        std::size_t sector = 0;
+        std::optional<float> left;
+    };
+    std::vector<BurningObject> m_burningObjects;
+    // Of those, the balls of plasma standing for their pictures, and each
+    // kind's radius, from its picture (half its width as drawn).
+    std::vector<PlasmaBall> m_balls;
+    // The balls' trails: the smoke behind them and the water stirred under
+    // them (assets::leaveTrail).
+    std::vector<assets::TrailMark> m_smoke;
+    std::vector<assets::TrailMark> m_wake;
+    std::map<std::uint16_t, float> m_ballRadius;
+    std::vector<assets::SpritePlacement> m_marks; // of hits
+    std::optional<std::size_t> m_outline;         // setOutline
     Vec4 m_outlineColour{1.0f};
     float m_outlinePixels = 1.0f;
     std::vector<assets::SpritePlacement> m_drawList; // all, in this order, for the billboards
@@ -272,6 +310,9 @@ private:
     // feet kept as islets and their pictures with surf noted; the fountains
     // in a model's pool noted with their falling water (water_sprites.h).
     void sinkInWater(const data::OdmMap& map);
+    // The decorations that burn (AssetCatalog::fireKinds): their pictures
+    // noted without their flame, a fire of ours set on each (fire_sprites.h).
+    void lightFires();
     // The decorations the art pack has models of (07): their sprites marked
     // as stood for, the models placed as batches for the mesh, their
     // pictures in the textures.

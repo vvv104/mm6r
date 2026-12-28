@@ -1,5 +1,6 @@
 #include "mm6r/render/map_view.h"
 
+#include "mm6r/assets/fire_sprites.h"
 #include "mm6r/assets/made_images.h"
 #include "mm6r/assets/model.h"
 #include "mm6r/assets/outdoor_lighting.h"
@@ -137,14 +138,21 @@ core::Result<std::unique_ptr<IndoorScene>> createScene(const assets::WorldMesh& 
 // `surf`: the pictures whose surf is taken out, with their groups' pictures
 // (MapView::m_surf); none for none.
 using GroupPictures = std::map<std::string, std::vector<std::string>, std::less<>>;
+// The pictures made steady without their flame, with their kind of fire
+// (MapView::m_steadyFlames).
+using SteadyFlames = std::map<std::string, const assets::FireKind*, std::less<>>;
 
-// `surf`, `falling`: the pictures whose surf is taken out, or whose falling
-// water is marked, with their groups' pictures (MapView::m_surf, m_falling);
-// none for none.
+// `surf`, `falling`, `flames`: the pictures whose surf is taken out, whose
+// falling water is marked, or whose flame is taken out, with their groups'
+// pictures (MapView::m_surf, m_falling, m_flames), `steady` those of the
+// flames made steady; none for none.
 core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::AssetCatalog& catalog,
                                                                  const GroupPictures* surf = nullptr,
-                                                                 const GroupPictures* falling = nullptr) {
-    return SpriteBillboards::create([&catalog, surf, falling](std::string_view sprite, int paletteId) {
+                                                                 const GroupPictures* falling = nullptr,
+                                                                 const GroupPictures* flames = nullptr,
+                                                                 const SteadyFlames* steady = nullptr) {
+    return SpriteBillboards::create([&catalog, surf, falling, flames, steady](std::string_view sprite,
+                                                                              int paletteId) {
         auto image = catalog.sprite(sprite, paletteId);
         SpriteBillboards::SpritePicture picture{.image = image ? std::move(image).value() : core::Image{}};
         // The group's pictures of `sprite`, if `pictures` names it.
@@ -168,6 +176,28 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
         if (const auto frames = group(falling); !frames.empty()) {
             picture.image = assets::withFallingWater(picture.image, frames);
             picture.fallingWater = true;
+        }
+        if (const auto frames = group(flames); !frames.empty()) {
+            const auto found = steady != nullptr ? steady->find(sprite) : SteadyFlames::const_iterator{};
+            if (steady != nullptr && found != steady->end() && found->second->top) {
+                const auto& kind = *found->second;
+                const float middle = kind.x.value_or(static_cast<float>(picture.image.width()) / 2.0f);
+                auto steadyImage = assets::steadyWithoutFlame(frames, *kind.top);
+                // Under a pot: the pot and its tripod as each frame shows
+                // them, only the flame under it taken out, within the pile.
+                const float reach =
+                    kind.ceiling ? kind.spread.value_or(0.0f) / 2.0f : std::numeric_limits<float>::infinity();
+                picture.image = kind.ceiling ? assets::underPot(picture.image, steadyImage, *kind.ceiling,
+                                                                *kind.top, middle, reach)
+                                             : std::move(steadyImage);
+                if (kind.notch && kind.stick) {
+                    picture.image =
+                        assets::notchedTop(std::move(picture.image), *kind.top, *kind.notch, *kind.stick,
+                                           middle, kind.ceiling.value_or(0.0f), reach);
+                }
+            } else {
+                picture.image = assets::withoutFlame(picture.image, frames);
+            }
         }
         // The art pack's picture in the original's place and size (07).
         const auto* file = catalog.artPack().sprite(sprite);
@@ -319,8 +349,28 @@ std::uint64_t MapViewLoad::addTextures(const std::vector<std::pair<std::string, 
 
 void MapViewLoad::addSprites() {
     m_work.add(1, [this] {
-        if (auto billboards = createBillboards(*m_catalog, &m_view->m_surf, &m_view->m_falling)) {
+        if (auto billboards = createBillboards(*m_catalog, &m_view->m_surf, &m_view->m_falling,
+                                               &m_view->m_flames, &m_view->m_steadyFlames)) {
             m_view->m_billboards = std::move(billboards).value();
+        }
+        // Balls of plasma may fly anywhere: the effects made wherever a kind
+        // of object has one.
+        const auto lights = m_catalog->objectLights();
+        if (!m_view->m_fires.empty() || std::ranges::any_of(lights, &assets::ObjectLight::ball)) {
+            if (auto fires = FireEffects::create()) {
+                m_view->m_fireEffects = std::move(fires).value();
+            } else {
+                core::logger("render")->warn("fire effects: {}", fires.error().message);
+            }
+        }
+        if (!m_view->m_fires.empty()) {
+            if (!m_view->m_fireFeet.empty()) {
+                if (auto shadows = FireShadows::create()) {
+                    m_view->m_fireShadows = std::move(shadows).value();
+                } else {
+                    core::logger("render")->warn("fire shadows: {}", shadows.error().message);
+                }
+            }
         }
         return core::Result<void>{};
     });
@@ -434,6 +484,7 @@ std::unique_ptr<MapViewLoad> MapViewLoad::outdoor(const assets::AssetCatalog& ca
         });
     }
     load->sinkInWater(map.geometry);
+    load->lightFires();
     load->placeModels();
     view->m_drawList = view->m_sprites;
     load->addSprites();
@@ -550,6 +601,106 @@ void MapViewLoad::sinkInWater(const data::OdmMap& map) {
     }
 }
 
+void MapViewLoad::lightFires() {
+    // The groups whose flame ours replaces (ui/fires.json).
+    const auto& frames = m_catalog->frames();
+    using Burning = std::pair<std::size_t, const assets::FireKind*>; // by first frame
+    std::vector<Burning> burning;
+    for (const auto& kind : m_catalog->fireKinds()) {
+        if (const auto first = frames.findGroup(kind.group)) {
+            burning.emplace_back(*first, &kind);
+        }
+    }
+    struct Seat {
+        assets::FlameSeat seat;
+        float height = 0.0f; // of the pictures
+        float width = 0.0f;
+        float scale = 0.0f; // map units a pixel
+    };
+    std::map<std::size_t, std::optional<Seat>> seats; // by group
+    for (const auto& sprite : m_view->m_sprites) {
+        if (sprite.kind != assets::SpritePlacement::Kind::Decoration) {
+            continue;
+        }
+        const auto group = frames.group(sprite.firstFrame);
+        const auto found = std::ranges::find(burning, sprite.firstFrame, &Burning::first);
+        if (group.empty() || found == burning.end()) {
+            continue;
+        }
+        const auto& kind = *found->second;
+        auto [known, fresh] = seats.try_emplace(sprite.firstFrame);
+        if (fresh) {
+            // Each view's pictures, named, and those of view 0 loaded.
+            std::vector<core::Image> shown;
+            constexpr int kViews = 5; // 5 to 7 show 3 to 1 mirrored
+            for (int view = 0; view < kViews; ++view) {
+                std::vector<std::string> names;
+                for (const auto& frame : group) {
+                    auto name = frame.view(view).sprite;
+                    if (std::ranges::find(names, name) == names.end()) {
+                        names.push_back(std::move(name));
+                    }
+                }
+                for (const auto& name : names) {
+                    if (view == 0) {
+                        if (auto image = m_catalog->sprite(name, group.front().paletteId)) {
+                            shown.push_back(std::move(image).value());
+                        }
+                    }
+                    m_view->m_flames.try_emplace(name, names);
+                    if (kind.top) {
+                        m_view->m_steadyFlames.try_emplace(name, &kind);
+                    }
+                }
+            }
+            if (auto seat = assets::flameSeat(shown)) {
+                // Where the pictures flicker all over, the seat as written.
+                if (kind.top) {
+                    // Under a pot the flame rises a little past its bottom, licking
+                    // it, the pot seen through (the user's wish).
+                    constexpr float kLick = 8.0f; // pixels over the pot's bottom
+                    seat->flame = kind.ceiling ? *kind.top - *kind.ceiling + kLick
+                                               : seat->flame + *kind.top - seat->top;
+                    seat->top = *kind.top;
+                    seat->head = kind.width.value_or(seat->head);
+                    seat->x = kind.x.value_or(seat->x);
+                }
+                known->second = Seat{.seat = *seat,
+                                     .height = static_cast<float>(shown.front().height()),
+                                     .width = static_cast<float>(shown.front().width()),
+                                     .scale = static_cast<float>(group.front().scale) / 65536.0f};
+                core::logger("render")->debug("fire on {}: x {} top {} head {} flame {}", group.front().group,
+                                              seat->x, seat->top, seat->head, seat->flame);
+            }
+        }
+        if (!known->second) {
+            continue;
+        }
+        const auto& [seat, height, width, scale] = *known->second;
+        const float pixel = scale * sprite.size;
+        // Without a rag the flame starts a little inside its seat, its edge
+        // on the seat's sides (the user's choice for the iron torch's cup).
+        constexpr float kCupSink = 0.2f; // of the head's width
+        const float sink = kind.rag ? 0.0f : kCupSink * seat.head;
+        if (kind.light) {
+            m_view->m_fireFeet.push_back(sprite.position);
+        }
+        m_view->m_fires.push_back(
+            {.base = sprite.position +
+                     Vec3(0.0f, 0.0f, (height - seat.top - sink + kind.lift.value_or(0.0f)) * pixel),
+             .pixel = pixel,
+             .head = seat.head,
+             .flame = seat.flame + sink,
+             .sector = sprite.sector,
+             .seed = static_cast<float>(m_view->m_fires.size()) * 7.31f,
+             .across = seat.x - (width / 2.0f),
+             .pileDepth = kind.bottom ? *kind.bottom - seat.top + sink : 0.0f,
+             .pileWidth = kind.spread.value_or(0.0f),
+             .light = kind.light.value_or(0.0f),
+             .rag = kind.rag});
+    }
+}
+
 void MapViewLoad::placeModels() {
     const auto& pack = m_catalog->artPack();
     if (pack.empty()) {
@@ -618,6 +769,7 @@ std::unique_ptr<MapViewLoad> MapViewLoad::indoor(const assets::AssetCatalog& cat
                 return size;
             },
             &catalog.textureFrames(), {}, &map.state, &points);
+        assets::markStillWater(view->m_mesh, catalog.stillWater(), &map.geometry);
         return core::Result<void>{};
     });
     load->m_work.add(textures, [view, cache] {
@@ -629,15 +781,18 @@ std::unique_ptr<MapViewLoad> MapViewLoad::indoor(const assets::AssetCatalog& cat
         return core::Result<void>{};
     });
     view->m_indoor = map.geometry;
+    view->m_stillPools = assets::stillPools(map.geometry, catalog.stillWater());
     const auto& geometry = *view->m_indoor;
     view->m_sprites = assets::buildIndoorSprites(
         geometry, &map.state, catalog.decorations(), catalog.monsters(), catalog.frames(),
         [&geometry](Vec3 point) { return findSector(geometry, point); });
     view->m_monsterCount = map.state.monsters.size();
     view->m_lights = assets::indoorLights(geometry);
+    load->lightFires();
     view->m_drawList = view->m_sprites;
     const auto decorationLights = assets::spriteLights(view->m_sprites);
     view->m_lights.insert(view->m_lights.end(), decorationLights.begin(), decorationLights.end());
+    view->dropFireLights();
     load->addSprites();
     return load;
 }
@@ -709,10 +864,22 @@ void MapView::refreshIndoor(const data::IndoorMapFiles& map, std::span<const Vec
     m_mesh = assets::buildIndoorMesh(
         *m_indoor, vertices, [this](std::string_view texture) { return sizeOf(texture); },
         &m_catalog->textureFrames(), shifts, &map.state, same ? &m_mesh.edgePoints : nullptr);
+    assets::markStillWater(m_mesh, m_catalog->stillWater(), &*m_indoor);
     remakeScene();
     m_lights = assets::indoorLights(map.geometry);
     const auto decorationLights = assets::spriteLights(m_sprites);
     m_lights.insert(m_lights.end(), decorationLights.begin(), decorationLights.end());
+    dropFireLights();
+}
+
+void MapView::dropFireLights() {
+    // The original's lights at our fires that light (theirs stand in): the
+    // fire's decoration's own and the map's points by it.
+    constexpr float kBy = 128.0f;
+    std::erase_if(m_lights, [this](const assets::PointLight& light) {
+        return std::ranges::any_of(m_fireFeet,
+                                   [&](Vec3 foot) { return glm::length(light.position - foot) <= kBy; });
+    });
 }
 
 void MapView::refreshOutdoor(const data::OutdoorMapFiles& map) {
@@ -790,6 +957,15 @@ IndoorLighting MapView::lighting(float hour, const MapViewOptions& options) cons
             .reachSeconds = options.reachSeconds};
 }
 
+namespace {
+
+// The point of a sector's box nearest to `point`.
+Vec3 nearestInBox(Vec3 point, const data::BlvBox& box) {
+    return glm::clamp(point, Vec3(box.minX, box.minY, box.minZ), Vec3(box.maxX, box.maxY, box.maxZ));
+}
+
+} // namespace
+
 void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float hour,
                    const MapViewOptions& options) {
     if (m_background) {
@@ -799,9 +975,159 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                            options.mistRange);
     }
     IndoorLighting light = lighting(hour, options);
+    // Our fires' lights for the frame, the nearest of the sectors seen.
+    m_fireLights.clear();
+    for (std::size_t index = 0; index < m_fires.size(); ++index) {
+        const auto& fire = m_fires[index];
+        if (fire.light > 0.0f) {
+            const float flicker = assets::fireFlicker(seconds, fire.seed);
+            // From a third of the flame's height, rising and sinking with
+            // it as it flickers and swaying a little aside, so that the
+            // shadows flicker, lengthen and shorten with the flame.
+            constexpr float kHeight = 0.3f;
+            constexpr float kRise = 0.6f;  // of the flame's height a whole flicker's range
+            constexpr float kSway = 0.06f; // of the flame's height aside
+            const float tall = fire.flame * fire.pixel;
+            const float sway = kSway * tall;
+            const Vec3 moved((assets::fireFlicker(seconds, fire.seed + 31.0f) - 0.935f) * 2.0f * sway,
+                             (assets::fireFlicker(seconds, fire.seed + 57.0f) - 0.935f) * 2.0f * sway,
+                             (flicker - 1.0f) * kRise * tall);
+            m_fireLights.push_back({.position = fire.base + Vec3(0.0f, 0.0f, kHeight * tall) + moved,
+                                    .radius = fire.light * (0.9f + (0.1f * flicker)),
+                                    .colour = assets::kFireColour * flicker,
+                                    .sector = fire.sector,
+                                    .id = index + 1});
+        }
+    }
+    // The objects that burn (a fireball flying, bursting) light as fires do.
+    for (std::size_t i = 0; i < m_burningObjects.size(); ++i) {
+        const auto& object = m_burningObjects[i];
+        auto lit =
+            assets::objectFireLight(*object.kind, object.position, object.left,
+                                    assets::fireFlicker(seconds, 101.0f + (static_cast<float>(i) * 7.31f)));
+        lit.sector = object.sector;
+        if (glm::dot(lit.colour, Vec3(1.0f)) > 0.0f) {
+            m_fireLights.push_back(lit);
+        }
+    }
+    {
+        // Only those whose reach may show in the view: one behind the party
+        // would take the place of one ahead (the user saw lights come on as
+        // the party came near).
+        const float aspect =
+            viewport.y > 0 ? static_cast<float>(viewport.x) / static_cast<float>(viewport.y) : 1.0f;
+        const Vec3 forward = camera.forward();
+        const Vec3 right = camera.right();
+        const Vec3 up = glm::cross(right, forward);
+        const Vec3 corner = camera.through(Vec2(1.0f, 1.0f), aspect);
+        const float ahead = glm::dot(corner, forward);
+        const float wide = glm::dot(corner, right) / ahead;
+        const float high = glm::dot(corner, up) / ahead;
+        std::erase_if(m_fireLights, [&](const assets::FireLight& fire) {
+            return !assets::lightInView(fire, camera.position, forward, right, up, wide, high);
+        });
+    }
+    if (m_indoor) {
+        // Indoors those whose reach meets a sector seen, wherever they stand
+        // (a fire round a corner lights what is seen too).
+        std::erase_if(m_fireLights, [this](const assets::FireLight& fire) {
+            for (std::size_t s = 0; s < m_indoor->sectors.size() && s < m_visible.size(); ++s) {
+                if (m_visible[s] && glm::length(nearestInBox(fire.position, m_indoor->sectors[s].bounds) -
+                                                fire.position) <= fire.radius) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        m_fireLights = assets::nearestFireLights(m_fireLights, {}, camera.position, kMaxFireLights);
+    } else {
+        m_fireLights = assets::nearestFireLights(m_fireLights, m_visible, camera.position, kMaxFireLights);
+    }
+    light.fires = m_fireLights;
+    // Outdoors the fires cast shadows only in the dark (the user's wish): by
+    // day they would not show, and a fire's shadow dimming the rest of the
+    // light would darken the sunlit ground.
+    constexpr float kFireShadowDark = 0.3f; // the outdoor brightness under which
+    const bool fireShadowsHere = m_indoor || outdoorBrightness(hour, options) < kFireShadowDark;
+    if (m_fireShadows && fireShadowsHere && options.lighting && options.shadows && !m_fireLights.empty()) {
+        m_fireShadows->begin(m_fireLights);
+        if (!m_indoor) {
+            // Outdoors the faces within each fire's reach, picked once.
+            if (!m_scene->reachesFires()) {
+                std::vector<Vec4> spheres;
+                for (const auto& fire : m_fires) {
+                    const float tall = fire.flame * fire.pixel;
+                    // Its light rises and sways with the flame and reaches a
+                    // little farther as it flickers.
+                    spheres.emplace_back(fire.base + Vec3(0.0f, 0.0f, 0.3f * tall),
+                                         fire.light > 0.0f ? (fire.light * 1.05f) + tall : 0.0f);
+                }
+                m_scene->reachFires(m_mesh, spheres);
+            }
+            std::vector<std::size_t> reach;
+            for (std::size_t fire = 0; fire < m_fireShadows->count(); ++fire) {
+                reach.push_back(m_fireShadows->light(fire).id - 1);
+            }
+            m_scene->drawFireReach(*m_fireShadows, seconds, reach);
+        }
+        // Indoors each fire's sectors: those whose box its reach meets.
+        std::vector<std::vector<bool>> near;
+        for (std::size_t fire = 0; m_indoor && fire < m_fireShadows->count(); ++fire) {
+            const auto& at = m_fireShadows->light(fire);
+            auto& flags = near.emplace_back(m_indoor->sectors.size(), false);
+            for (std::size_t s = 0; s < m_indoor->sectors.size(); ++s) {
+                flags[s] = glm::length(nearestInBox(at.position, m_indoor->sectors[s].bounds) -
+                                       at.position) <= at.radius;
+            }
+        }
+        if (m_indoor) {
+            m_scene->drawFireShadows(*m_fireShadows, seconds, near);
+        }
+        if (options.sprites && m_billboards) {
+            m_billboards->drawFireShadows(*m_fireShadows, m_drawList, m_catalog->frames(), seconds);
+        }
+        light.fireShadows = m_fireShadows->look();
+    }
     light.sky = options.sky;
     light.eye = camera.position;
     light.waterSeconds = waterSeconds(seconds);
+    light.stillWater = m_indoor.has_value();
+    // The balls' trails: a puff of smoke each third of a ball's radius of its
+    // way, seen for kSmokeLife; the water stirred each 80 units.
+    constexpr float kSmokeLife = 1.8f;
+    {
+        std::vector<assets::TrailMark> now;
+        for (const auto& ball : m_balls) {
+            now.push_back({.at = ball.middle,
+                           .born = 0.0,
+                           .sector = static_cast<u16>(ball.sector),
+                           .size = ball.radius});
+        }
+        const float apart = m_balls.empty() ? 1.0f : std::max(m_balls.front().radius / 3.0f, 4.0f);
+        assets::leaveTrail(m_smoke, now, seconds, apart, kSmokeLife);
+        constexpr float kWakeApart = 80.0f;
+        assets::leaveTrail(m_wake, now, seconds, kWakeApart, assets::kWakeLife);
+    }
+    std::vector<SmokePuff> puffs;
+    puffs.reserve(m_smoke.size());
+    for (const auto& mark : m_smoke) {
+        // Swelling and rising as it thins.
+        const auto age = static_cast<float>((seconds - mark.born) / static_cast<double>(kSmokeLife));
+        constexpr float kRise = 60.0f;
+        puffs.push_back({.middle = mark.at + Vec3(0.0f, 0.0f, kRise * age),
+                         .radius = mark.size * (0.5f + (1.6f * age)),
+                         .age = age,
+                         .seed = static_cast<float>(std::fmod(mark.born * 7.13, 97.0)),
+                         .sector = mark.sector});
+    }
+    if (m_indoor) {
+        light.drops.fill(Vec4(0.0f, 0.0f, -1.0f, 0.0f));
+        const auto drops =
+            assets::stillDrops(m_stillPools, m_visible, seconds, camera.position, kMaxDrops, m_wake);
+        for (std::size_t i = 0; i < drops.size(); ++i) {
+            light.drops[i] = Vec4(drops[i].place, drops[i].age, drops[i].strength);
+        }
+    }
     light.waterColour = m_waterColour;
     if (m_background) {
         light.waveTexture = m_background->waveTexture();
@@ -836,8 +1162,16 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     // The world mirrored under the water, at half the size, for the water
     // to mirror; drawn first, so that what the pointer is on stays the
     // view's own.
-    constexpr float kWaterLevel = 0.0f; // the sea's and the rivers'
-    if (!m_indoor && m_background && options.lighting && options.reflections && sun.on) {
+    // Indoors the level of the pool nearest seen below the eye.
+    constexpr float kSeaLevel = 0.0f; // the sea's and the rivers'
+    std::optional<float> mirror;
+    if (!m_indoor && m_background && sun.on) {
+        mirror = kSeaLevel;
+    } else if (m_indoor) {
+        mirror = assets::mirrorLevel(m_stillPools, m_visible, camera.position);
+    }
+    if (mirror && options.lighting && options.reflections) {
+        const float kWaterLevel = *mirror;
         if (!m_reflection) {
             m_reflection = std::make_shared<Reflection>();
         }
@@ -862,6 +1196,11 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
             if (options.sprites && m_billboards) {
                 m_billboards->draw(mirrored, m_drawList, m_catalog->frames(), seconds, m_visible, under,
                                    true);
+                if (m_fireEffects) {
+                    m_fireEffects->draw(mirrored, m_fires, seconds, m_visible, true);
+                    m_fireEffects->drawSmoke(mirrored, puffs, seconds, m_visible, true);
+                    m_fireEffects->drawBalls(mirrored, m_balls, seconds, m_visible, true);
+                }
             }
             light.reflection = Vec4(1.0f, 1.0f / static_cast<float>(viewport.x),
                                     1.0f / static_cast<float>(viewport.y), kWaterLevel);
@@ -879,6 +1218,11 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                    .waterFlow = m_waterFlow});
     if (options.sprites && m_billboards) {
         m_billboards->draw(camera, m_drawList, m_catalog->frames(), seconds, m_visible, light);
+        if (m_fireEffects) {
+            m_fireEffects->draw(camera, m_fires, seconds, m_visible);
+            m_fireEffects->drawSmoke(camera, puffs, seconds, m_visible);
+            m_fireEffects->drawBalls(camera, m_balls, seconds, m_visible);
+        }
         if (m_outline) {
             const auto found =
                 std::ranges::find_if(m_drawList, [this](const assets::SpritePlacement& sprite) {
@@ -894,8 +1238,62 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
 }
 
 void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
+    m_burningObjects.clear();
+    for (const auto& object : objects) {
+        const auto lights = m_catalog->objectLights();
+        if (const auto kind = std::ranges::find(lights, object.kind, &assets::ObjectLight::object);
+            kind != lights.end()) {
+            m_burningObjects.push_back({.kind = &*kind,
+                                        .position = object.position,
+                                        .sector = object.sector,
+                                        .left = object.burstLeft});
+        }
+    }
     auto built = assets::buildObjectSprites(objects, m_catalog->objects(), m_catalog->frames(),
                                             m_indoor ? &*m_indoor : nullptr);
+    // A ball of plasma of ours stands for the picture of a kind that says
+    // so: the picture not drawn (nor its shadow), the ball as large; a burst
+    // of a ball as that ball, swelling as its life goes.
+    m_balls.clear();
+    const auto lights = m_catalog->objectLights();
+    const auto ballRadius = [this](std::uint16_t of) {
+        auto [radius, fresh] = m_ballRadius.try_emplace(of, 0.0f);
+        if (fresh) {
+            const auto* desc = m_catalog->objects().byId(of);
+            if (desc != nullptr && desc->spriteFrame < m_catalog->frames().frames().size()) {
+                const auto image = assets::spriteImage(m_catalog->frames(), desc->spriteFrame, 0.0, 0);
+                if (auto picture = m_catalog->sprite(image.sprite, image.paletteId)) {
+                    radius->second = static_cast<float>(picture.value().width()) * image.scale / 2.0f;
+                }
+            }
+        }
+        return radius->second;
+    };
+    for (std::size_t i = 0; i < objects.size(); ++i) {
+        const auto kind = std::ranges::find(lights, objects[i].kind, &assets::ObjectLight::object);
+        if (kind == lights.end() || (!kind->ball && !kind->burstOf)) {
+            continue;
+        }
+        const float radius = ballRadius(kind->burstOf.value_or(objects[i].kind));
+        if (radius <= 0.0f) {
+            continue;
+        }
+        PlasmaBall ball{.middle = objects[i].position,
+                        .radius = radius,
+                        .sector = objects[i].sector,
+                        .seed = static_cast<float>(i) * 13.7f};
+        if (kind->burstOf) {
+            ball.burst = 1.0f - std::clamp(objects[i].burstLeft.value_or(1.0f), 0.0f, 1.0f);
+            ball.swell = assets::burstRadius(1.0f, kind->grow, ball.burst);
+        }
+        m_balls.push_back(ball);
+        for (auto& sprite : built) {
+            if (sprite.kind == assets::SpritePlacement::Kind::Object &&
+                sprite.position == objects[i].position) {
+                sprite.modelled = true;
+            }
+        }
+    }
     // The same objects moved (missiles in flight, each step): they alone
     // change, at the end of the draw list, its pictures already loaded.
     const auto frame = &assets::SpritePlacement::firstFrame;

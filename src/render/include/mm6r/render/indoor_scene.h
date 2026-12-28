@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/assets/fire_light.h"
 #include "mm6r/assets/indoor_lighting.h"
 #include "mm6r/assets/indoor_mesh.h"
 #include "mm6r/assets/outdoor_lighting.h"
@@ -7,6 +8,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/render/camera.h"
+#include "mm6r/render/fire_shadows.h"
 #include "mm6r/render/outdoor_background.h"
 #include "mm6r/render/shadow_map.h"
 
@@ -21,8 +23,13 @@ namespace mm6r::render {
 // Lights the world shader takes at once (the nearest ones; see
 // assets::nearestLights).
 inline constexpr std::size_t kMaxLights = 32;
+// Our fires' lights the world shader takes at once (the nearest ones; see
+// assets::nearestFireLights).
+inline constexpr std::size_t kMaxFireLights = 16;
 // The most fountains whose water falls into their pools drawn at once (water.sh).
 inline constexpr std::size_t kMaxSplashes = 8;
+// The most drops falling into still water drawn at once (u_drops).
+inline constexpr std::size_t kMaxDrops = 32;
 
 // The original's indoor lighting for a draw (assets/indoor_lighting.h).
 // With `uniformDarkness` at 0 or more, surfaces take that level everywhere
@@ -31,6 +38,16 @@ inline constexpr std::size_t kMaxSplashes = 8;
 struct IndoorLighting {
     bool enabled = true;
     std::span<const assets::PointLight> lights; // at most kMaxLights are used
+    // Our fires' lights for the frame (assets/fire_light.h), added over the
+    // rest; at most kMaxFireLights are used.
+    std::span<const assets::FireLight> fires;
+    // Their shadows (FireShadows::look): the first `fireShadows.count` of
+    // `fires` cast them; none, no shadows.
+    FireShadowLook fireShadows{};
+    // A sprite: its fires' light, shadowed, taken in the shader at its middle
+    // (xyz), w its size, by which the point is taken towards each fire so
+    // that its own shadow does not shade it; w 0, not a sprite.
+    Vec4 firePoint{0.0f};
     float uniformDarkness = -1.0f;
     // Outdoors: the fog over the neighbouring maps (assets::fogShare): its
     // colour 0..1 in rgb and w 1 to draw it; the edge and the depth.
@@ -76,6 +93,12 @@ struct IndoorLighting {
     Vec4 shore{0.0f};
     u16 shoreTexture = 0xFFFF;
     float waterSeconds = 0.0f;
+    // Indoors: the water lies still, swaying a little, rings spreading from
+    // drops falling into it (assets::markStillWater), not the sea's waves.
+    bool stillWater = false;
+    // The drops fallen into it (assets::stillDrops): xy where, z how long
+    // ago (seconds), w how strong; the rest with z below 0.
+    std::array<Vec4, kMaxDrops> drops{};
     // The water's waves (SeaWaves): their atlas and, for the shader, 1 over
     // each band's tile and the slope variance finer than them
     // (SeaWaves::look) and the bands' turns (SeaWaves::turns); none without.
@@ -143,6 +166,23 @@ public:
     // Every face but water into each square of `shadows` (after its begin),
     // its texture's frame at `seconds`.
     void drawShadows(const ShadowMap& shadows, double seconds) const;
+    // The depth of its faces round each fire of `shadows` (after
+    // FireShadows::begin), into every side of it: those of the sectors
+    // flagged in `near` for that fire (see visibleSectors' flags).
+    void drawFireShadows(const FireShadows& shadows, double seconds,
+                         std::span<const std::vector<bool>> near) const;
+    // The faces of `mesh` (the scene's own) within each of `spheres` (xyz a
+    // fire's light, w how far its shadows reach), one set each, made once
+    // where nothing tells faces apart by place (outdoors: no sectors, the
+    // whole world in each batch, too much to draw round every fire);
+    // forgotten when the scene is made anew.
+    void reachFires(const assets::WorldMesh& mesh, std::span<const Vec4> spheres);
+    // Whether the sets are made.
+    [[nodiscard]] bool reachesFires() const;
+    // The depth of the faces round each fire of `shadows` (after
+    // FireShadows::begin), into every side of it: fire i's those of set
+    // `reach[i]` of reachFires.
+    void drawFireReach(const FireShadows& shadows, double seconds, std::span<const std::size_t> reach) const;
 
     [[nodiscard]] std::size_t batchCount() const;
     [[nodiscard]] std::size_t triangleCount() const;

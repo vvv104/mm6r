@@ -7,10 +7,32 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 
 ### Our own
 
-- The fireball bursts on the party or a monster as its edge touches them,
-  not once its picture has filled the view. A trap's missile strikes all
-  along its way, as the Temple of Baa's fireballs do down their corridor
-  and on through open doors.
+- The dungeons' pools lie still: no waves, only a slow sway, and now and
+  then a drop falls in and rings spread from it; their bottom is of the
+  pool's own stone, and the walls and the lamps are mirrored in them.
+- The fireball leaves smoke behind it, and stirs the dungeons' water as it
+  flies low over it or by it.
+- Torches burn with a fire of their own instead of the drawn flame: a rag
+  wound round the top of the shaft, charred, its embers glowing, and the
+  flame round it and rising from it in tongues that never repeat; out of
+  the iron torch's cup and off a campfire's logs the flame alone. For a
+  start these, as in the dungeons by New Sorpigal. They light what is about
+  them, warm and flickering with the flame, the walls by how they turn to the
+  fire and the monsters and things beside it; campfires light too. The cook
+  pot burns as a campfire, its flame up to the pot's bottom. The wall
+  lamps, the lamps on stands and the burning rocks (the Temple of Baa has
+  all of them) burn with our flame on their steady bowls and rocks and light
+  as the torches. A fireball lights its way and flares as it bursts; it flies as a ball of
+  plasma of ours, churning hard inside, and bursts on the party or a monster
+  as its edge touches them, not once it has filled the view; its burst is
+  the same fire swelling to twice its size, white hot, then cooling and
+  breaking up, instead of the original's picture. A
+  trap's missile strikes all along its way, as the Temple of Baa's
+  fireballs do down their corridor and on through open doors. A
+  far light fades in and out, never switched on as the party comes near.
+  Every fire
+  that lights what is seen casts shadows of the walls and of the monsters,
+  flickering, lengthening and shortening with the flame.
 - The right button held on a value of the stats page shows what makes it:
   the base value, the age, the condition, each worn item, the skills, the
   spells, the hirelings; hit and spell points by the class's start, each

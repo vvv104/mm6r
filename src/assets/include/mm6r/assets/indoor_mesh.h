@@ -82,6 +82,9 @@ struct MeshBatch {
     bool colorKey = false;
     bool water = false;   // its texture flows (IndoorDrawOptions::waterFlow)
     bool terrain = false; // yields to faces lying on it (drawn a little farther)
+    // Still water's: the texture its bottom is drawn of under the water
+    // (assets::markStillWater); empty: its own.
+    std::string bottom;
     std::vector<data::TextureFrame> animation;
     std::vector<WorldVertex> vertices;
     std::vector<u32> indices; // triangles

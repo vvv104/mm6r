@@ -18,6 +18,10 @@ mm6r_add_module(assets
         outdoor_lighting.cpp
         outdoor_mesh.cpp
         water_sprites.cpp
+        fire_light.cpp
+        fire_sprites.cpp
+        still_water.cpp
+        trails.cpp
         smacker_video.cpp
         stb_image.cpp
         texture_flow.cpp

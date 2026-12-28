@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <string>
 #include <string_view>
@@ -31,6 +32,7 @@ constexpr std::array<float, 4> kPortalColor{1.0f, 0.3f, 0.9f, 1.0f};
 constexpr std::array<float, 4> kInvisibleColor{1.0f, 0.1f, 0.1f, 0.4f};
 // The first of the three samplers of the texture held at its edges (fs_world.sc).
 constexpr u8 kHeldStage = 8;
+constexpr u8 kBottomStage = 12; // s_bottom: still water's bottom
 
 struct GpuBatch {
     // Dynamic: moving faces (doors) update the vertices in place.
@@ -47,6 +49,7 @@ struct GpuBatch {
     std::size_t triangles = 0;
     bool water = false;
     bool terrain = false;
+    Texture bottom; // still water's bottom (assets::MeshBatch::bottom); none: invalid
 };
 
 Texture loadBatchTexture(const IndoorScene::TextureLoader& loadTexture, std::string_view name,
@@ -73,6 +76,7 @@ struct IndoorScene::State {
     bgfx::UniformHandle heldV = BGFX_INVALID_HANDLE; // across v alone
     bgfx::UniformHandle color = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle uvOffset = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle bottom = BGFX_INVALID_HANDLE;
     LightingUniforms lighting;
     Texture white; // for lines
     std::vector<GpuBatch> batches;
@@ -82,6 +86,14 @@ struct IndoorScene::State {
     u32 invisibleVertices = 0;
     std::size_t drawnCalls = 0;
     std::size_t drawnTriangles = 0;
+    // The faces within each fire's reach (reachFires): for each set, the
+    // batches it has faces of and their triangles' indices.
+    struct Reach {
+        std::size_t batch = 0;
+        bgfx::IndexBufferHandle indices = BGFX_INVALID_HANDLE;
+    };
+    std::vector<std::vector<Reach>> reach;
+    bool reached = false;
 };
 
 IndoorScene::IndoorScene(std::unique_ptr<State> state) : m_state(std::move(state)) {}
@@ -100,6 +112,7 @@ core::Result<std::unique_ptr<IndoorScene>> IndoorScene::create(const assets::Wor
     state->heldV = bgfx::createUniform("s_textureHeldV", bgfx::UniformType::Sampler);
     state->color = bgfx::createUniform("u_color", bgfx::UniformType::Vec4);
     state->uvOffset = bgfx::createUniform("u_uvOffset", bgfx::UniformType::Vec4);
+    state->bottom = bgfx::createUniform("s_bottom", bgfx::UniformType::Sampler);
     core::Image white(1, 1);
     white.at(0, 0) = core::Rgba8{.r = 255, .g = 255, .b = 255, .a = 255};
     state->white = Texture(white, Texture::Filter::Point);
@@ -165,6 +178,9 @@ void IndoorScene::makeBatches(State& state, const assets::WorldMesh& mesh, const
         gpu.sectors = batch.sectors;
         gpu.water = batch.water;
         gpu.terrain = batch.terrain;
+        if (!batch.bottom.empty()) {
+            gpu.bottom = loadBatchTexture(loadTexture, batch.bottom, false);
+        }
         gpu.triangles = batch.indices.size() / 3;
         state.batches.push_back(std::move(gpu));
     }
@@ -190,6 +206,13 @@ void IndoorScene::makeBatches(State& state, const assets::WorldMesh& mesh, const
 }
 
 void IndoorScene::destroyBatches(State& state) {
+    for (const auto& set : state.reach) {
+        for (const auto& part : set) {
+            bgfx::destroy(part.indices);
+        }
+    }
+    state.reach.clear();
+    state.reached = false;
     for (auto& batch : state.batches) {
         bgfx::destroy(batch.vertices);
         bgfx::destroy(batch.indices);
@@ -229,6 +252,7 @@ void IndoorScene::updateVertices(const assets::WorldMesh& mesh, std::span<const 
 
 IndoorScene::~IndoorScene() {
     destroyBatches(*m_state);
+    bgfx::destroy(m_state->bottom);
     bgfx::destroy(m_state->uvOffset);
     bgfx::destroy(m_state->color);
     bgfx::destroy(m_state->sampler);
@@ -296,12 +320,20 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
         }
         std::array<float, 4> uvOffset = batch.water ? waterOffset : kNoOffset;
         uvOffset[2] = batch.terrain ? kTerrainPush : 0.0f;
+        // Still water with a bottom of its pool's stone (w 1).
+        if (batch.bottom.valid()) {
+            uvOffset[3] = 1.0f;
+        }
         if (options.textured) {
             const Texture& texture =
                 batch.textures[assets::animationFrameAt(batch.animation, options.seconds)];
             for (const auto& run : visibleRuns(batch.sectors, sectors, false)) {
                 bgfx::setVertexBuffer(0, batch.vertices);
                 bgfx::setIndexBuffer(batch.indices, run.first, run.count);
+                if (batch.bottom.valid()) {
+                    bgfx::setTexture(kBottomStage, m_state->bottom,
+                                     bgfx::TextureHandle{batch.bottom.handle()});
+                }
                 submit(kFaces, kWhite, texture, uvOffset, batch.water, batch.terrain);
                 m_state->drawnTriangles += run.count / 3;
             }
@@ -337,6 +369,94 @@ void IndoorScene::drawShadows(const ShadowMap& shadows, double seconds) const {
             bgfx::setVertexBuffer(0, batch.vertices);
             bgfx::setIndexBuffer(batch.indices);
             shadows.submit(cascade, texture.handle());
+        }
+    }
+}
+
+void IndoorScene::drawFireShadows(const FireShadows& shadows, double seconds,
+                                  std::span<const std::vector<bool>> near) const {
+    for (const auto& batch : m_state->batches) {
+        if (batch.water) {
+            continue;
+        }
+        const Texture& texture = batch.textures[assets::animationFrameAt(batch.animation, seconds)];
+        for (std::size_t fire = 0; fire < std::min(shadows.count(), near.size()); ++fire) {
+            const auto runs = visibleRuns(batch.sectors, near[fire], false);
+            for (std::size_t side = 0; side < kFireShadowSides; ++side) {
+                for (const auto& run : runs) {
+                    bgfx::setVertexBuffer(0, batch.vertices);
+                    bgfx::setIndexBuffer(batch.indices, run.first, run.count);
+                    shadows.submit(fire, side, texture.handle());
+                }
+            }
+        }
+    }
+}
+
+void IndoorScene::reachFires(const assets::WorldMesh& mesh, std::span<const Vec4> spheres) {
+    auto& state = *m_state;
+    for (const auto& set : state.reach) {
+        for (const auto& part : set) {
+            bgfx::destroy(part.indices);
+        }
+    }
+    state.reach.assign(spheres.size(), {});
+    for (std::size_t s = 0; s < spheres.size(); ++s) {
+        const Vec3 centre(spheres[s]);
+        const float radius = spheres[s].w;
+        if (radius <= 0.0f) {
+            continue;
+        }
+        for (std::size_t b = 0; b < state.batches.size(); ++b) {
+            const auto& gpu = state.batches[b];
+            if (gpu.water || gpu.source >= mesh.batches.size()) {
+                continue;
+            }
+            const auto& batch = mesh.batches[gpu.source];
+            std::vector<u32> indices;
+            for (std::size_t t = 0; t + 2 < batch.indices.size(); t += 3) {
+                Vec3 low(std::numeric_limits<float>::max());
+                Vec3 high(std::numeric_limits<float>::lowest());
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const auto& v = batch.vertices[batch.indices[t + k]];
+                    low = glm::min(low, Vec3(v.x, v.y, v.z));
+                    high = glm::max(high, Vec3(v.x, v.y, v.z));
+                }
+                if (glm::length(glm::clamp(centre, low, high) - centre) <= radius) {
+                    indices.insert(indices.end(), batch.indices.begin() + static_cast<std::ptrdiff_t>(t),
+                                   batch.indices.begin() + static_cast<std::ptrdiff_t>(t + 3));
+                }
+            }
+            if (!indices.empty()) {
+                const auto* memory =
+                    bgfx::copy(indices.data(), static_cast<u32>(indices.size() * sizeof(u32)));
+                state.reach[s].push_back(
+                    {.batch = b, .indices = bgfx::createIndexBuffer(memory, BGFX_BUFFER_INDEX32)});
+            }
+        }
+    }
+    state.reached = true;
+}
+
+bool IndoorScene::reachesFires() const {
+    return m_state->reached;
+}
+
+void IndoorScene::drawFireReach(const FireShadows& shadows, double seconds,
+                                std::span<const std::size_t> reach) const {
+    const auto& state = *m_state;
+    for (std::size_t fire = 0; fire < std::min(shadows.count(), reach.size()); ++fire) {
+        if (reach[fire] >= state.reach.size()) {
+            continue;
+        }
+        for (const auto& part : state.reach[reach[fire]]) {
+            const auto& batch = state.batches[part.batch];
+            const Texture& texture = batch.textures[assets::animationFrameAt(batch.animation, seconds)];
+            for (std::size_t side = 0; side < kFireShadowSides; ++side) {
+                bgfx::setVertexBuffer(0, batch.vertices);
+                bgfx::setIndexBuffer(part.indices);
+                shadows.submit(fire, side, texture.handle());
+            }
         }
     }
 }

@@ -14,6 +14,8 @@ mm6r_add_module(render
         portal_visibility.cpp
         map_view.cpp
         sprite_billboards.cpp
+        fire_effects.cpp
+        fire_shadows.cpp
         renderer.cpp
         outdoor_background.cpp
         sea_waves.cpp
@@ -30,7 +32,7 @@ mm6r_add_module(render
         imgui::imgui
 )
 
-foreach(group dome gem imgui lacquer outline shadow sky tube world)
+foreach(group dome fire fireshadow gem imgui lacquer outline plasma shadow sky smoke tube world)
     set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})
     mm6r_add_shaders(mm6r_render
         GROUP ${group}

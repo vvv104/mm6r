@@ -1,0 +1,303 @@
+#include "mm6r/render/fire_effects.h"
+
+#include "mm6r/shaders/fire.h"
+#include "mm6r/shaders/plasma.h"
+#include "mm6r/shaders/smoke.h"
+
+#include <bgfx/bgfx.h>
+#include <glm/geometric.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <vector>
+
+#include "draw_series.h"
+#include "shader_program.h"
+#include "views.h"
+
+namespace mm6r::render {
+
+namespace {
+
+// The fire's shape in the pixels of its picture, by the shaft's width at its
+// top: the rag a little wider than the shaft and as tall as it is wide, the
+// flame's body a little wider than the rag (fitted to the original's torch).
+constexpr float kRagRadius = 0.55f;
+constexpr float kRagHeight = 1.0f;
+constexpr float kFlameRadius = 0.77f;
+// Where the flame leaves the top and how wide its body is soon above: on a
+// rag round the whole of its top, as wide as the flame by its sides, and a
+// little wider soon above; out of an open cup (the iron torch's ball, the
+// user's account) as wide as its opening, narrowing from there.
+constexpr float kRagMouth = 1.05f; // of the rag's radius
+constexpr float kRagBody = 1.15f;
+constexpr float kCupMouth = 0.45f; // of the cup's width
+constexpr float kCupBody = 0.45f;
+// How far the tongues sway out of the flame's radius and rise over its
+// height, as the shader takes it.
+constexpr float kReach = 4.0f;
+
+// How far a ball's boiling edge may stand out of its radius (the shader's
+// BALL_REACH).
+constexpr float kBallReach = 1.3f;
+// Its own seconds kept small, for the precision of the noise: within a while
+// after which every drift of the noise has gone whole rounds of its 289
+// cells, so that nothing jumps.
+constexpr double kRound = 2890.0;
+
+struct Vertex {
+    float x, y, z;
+};
+
+} // namespace
+
+struct FireEffects::State {
+    bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle base = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle shape = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle eye = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle mouth = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle ball = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle ballAt = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle ballEye = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle ballBurst = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle smoke = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle puffAt = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle puffLook = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle puffEye = BGFX_INVALID_HANDLE;
+    bgfx::IndexBufferHandle quad = BGFX_INVALID_HANDLE;
+    bgfx::VertexLayout layout;
+};
+
+FireEffects::FireEffects(std::unique_ptr<State> state) : m_state(std::move(state)) {}
+
+core::Result<std::unique_ptr<FireEffects>> FireEffects::create() {
+    auto program = loadProgram(shaders::kShader_vs_fire, shaders::kShader_fs_fire);
+    if (!program) {
+        return program.error();
+    }
+    auto ball = loadProgram(shaders::kShader_vs_plasma, shaders::kShader_fs_plasma);
+    if (!ball) {
+        bgfx::destroy(program.value());
+        return ball.error();
+    }
+    auto smoke = loadProgram(shaders::kShader_vs_smoke, shaders::kShader_fs_smoke);
+    if (!smoke) {
+        bgfx::destroy(program.value());
+        bgfx::destroy(ball.value());
+        return smoke.error();
+    }
+    auto state = std::make_unique<State>();
+    state->program = program.value();
+    state->ball = ball.value();
+    state->smoke = smoke.value();
+    state->puffAt = bgfx::createUniform("u_puffAt", bgfx::UniformType::Vec4);
+    state->puffLook = bgfx::createUniform("u_puffLook", bgfx::UniformType::Vec4);
+    state->puffEye = bgfx::createUniform("u_puffEye", bgfx::UniformType::Vec4);
+    state->ballAt = bgfx::createUniform("u_ballAt", bgfx::UniformType::Vec4);
+    state->ballEye = bgfx::createUniform("u_ballEye", bgfx::UniformType::Vec4);
+    state->ballBurst = bgfx::createUniform("u_ballBurst", bgfx::UniformType::Vec4);
+    state->base = bgfx::createUniform("u_fireBase", bgfx::UniformType::Vec4);
+    state->shape = bgfx::createUniform("u_fireShape", bgfx::UniformType::Vec4);
+    state->eye = bgfx::createUniform("u_fireEye", bgfx::UniformType::Vec4);
+    state->mouth = bgfx::createUniform("u_fireMouth", bgfx::UniformType::Vec4);
+    static constexpr std::array<u16, 6> kQuad{0, 1, 2, 0, 2, 3};
+    state->quad = bgfx::createIndexBuffer(bgfx::makeRef(kQuad.data(), sizeof(kQuad)));
+    state->layout.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).end();
+    return std::unique_ptr<FireEffects>(new FireEffects(std::move(state)));
+}
+
+FireEffects::~FireEffects() {
+    bgfx::destroy(m_state->quad);
+    bgfx::destroy(m_state->mouth);
+    bgfx::destroy(m_state->eye);
+    bgfx::destroy(m_state->shape);
+    bgfx::destroy(m_state->base);
+    bgfx::destroy(m_state->program);
+    bgfx::destroy(m_state->ballBurst);
+    bgfx::destroy(m_state->ballEye);
+    bgfx::destroy(m_state->ballAt);
+    bgfx::destroy(m_state->ball);
+    bgfx::destroy(m_state->puffEye);
+    bgfx::destroy(m_state->puffLook);
+    bgfx::destroy(m_state->puffAt);
+    bgfx::destroy(m_state->smoke);
+}
+
+void FireEffects::drawSmoke(const Camera& camera, std::span<const SmokePuff> puffs, double seconds,
+                            const std::vector<bool>& sectors, bool reflection) {
+    const Vec3 forward = camera.forward();
+    const Vec3 right = glm::normalize(camera.right());
+    const Vec3 up = glm::normalize(glm::cross(right, forward));
+    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA |
+                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    // The farthest first, the nearer laid over them.
+    std::vector<const SmokePuff*> order;
+    for (const auto& puff : puffs) {
+        if (puff.radius <= 0.0f || (puff.sector != 0 && !sectors.empty() &&
+                                    (puff.sector >= sectors.size() || !sectors[puff.sector]))) {
+            continue;
+        }
+        order.push_back(&puff);
+    }
+    std::ranges::sort(order, std::greater{}, [&camera](const SmokePuff* puff) {
+        return glm::length(puff->middle - camera.position);
+    });
+    const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, 0.0f};
+    for (const auto* puff : order) {
+        if (glm::length(camera.position - puff->middle) <= puff->radius ||
+            bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
+            continue;
+        }
+        bgfx::TransientVertexBuffer vertices{};
+        bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
+        auto* v = reinterpret_cast<Vertex*>(vertices.data);
+        const auto corner = [&](float x, float y) {
+            const Vec3 p = puff->middle + (right * (x * puff->radius)) + (up * (y * puff->radius));
+            return Vertex{.x = p.x, .y = p.y, .z = p.z};
+        };
+        v[0] = corner(-1.0f, -1.0f);
+        v[1] = corner(1.0f, -1.0f);
+        v[2] = corner(1.0f, 1.0f);
+        v[3] = corner(-1.0f, 1.0f);
+        const float own = static_cast<float>(std::fmod(seconds + static_cast<double>(puff->seed), kRound));
+        const std::array<float, 4> at{puff->middle.x, puff->middle.y, puff->middle.z, puff->radius};
+        const std::array<float, 4> look{puff->age, puff->seed, own, 0.0f};
+        bgfx::setVertexBuffer(0, &vertices);
+        bgfx::setIndexBuffer(m_state->quad);
+        bgfx::setUniform(m_state->puffAt, at.data());
+        bgfx::setUniform(m_state->puffLook, look.data());
+        bgfx::setUniform(m_state->puffEye, eye.data());
+        bgfx::setState(kState);
+        render::submit(reflection ? kReflectionView : kWorldView, m_state->smoke);
+    }
+}
+
+void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> balls, double seconds,
+                            const std::vector<bool>& sectors, bool reflection) {
+    const Vec3 forward = camera.forward();
+    const Vec3 right = glm::normalize(camera.right());
+    const Vec3 up = glm::normalize(glm::cross(right, forward));
+    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA |
+                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    for (const auto& ball : balls) {
+        if (ball.sector != 0 && !sectors.empty() &&
+            (ball.sector >= sectors.size() || !sectors[ball.sector])) {
+            continue;
+        }
+        const float size = ball.radius * ball.swell;
+        const float radius = size * kBallReach;
+        const Vec3 toEye = camera.position - ball.middle;
+        const float distance = glm::length(toEye);
+        const bool inside = distance <= radius * 1.05f;
+        // A ball flying is not drawn with the eye in it; a burst is, over the
+        // whole view.
+        if (ball.radius <= 0.0f || (inside && ball.burst < 0.0f) ||
+            bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
+            continue;
+        }
+        // Turned to the eye before the ball, so that it covers the ball seen;
+        // with the eye in it, just before the eye, wider than the view.
+        const float ahead = camera.nearPlane * 2.0f;
+        const Vec3 front =
+            inside ? camera.position + (forward * ahead) : ball.middle + (toEye * (radius / distance));
+        const float half = inside ? ahead * std::tan(camera.fieldOfView / 2.0f) * 4.0f : radius;
+        bgfx::TransientVertexBuffer vertices{};
+        bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
+        auto* v = reinterpret_cast<Vertex*>(vertices.data);
+        const auto corner = [&](float x, float y) {
+            const Vec3 p = front + (right * (x * half)) + (up * (y * half));
+            return Vertex{.x = p.x, .y = p.y, .z = p.z};
+        };
+        v[0] = corner(-1.0f, -1.0f);
+        v[1] = corner(1.0f, -1.0f);
+        v[2] = corner(1.0f, 1.0f);
+        v[3] = corner(-1.0f, 1.0f);
+        const float own = static_cast<float>(std::fmod(seconds + static_cast<double>(ball.seed), kRound));
+        const std::array<float, 4> at{ball.middle.x, ball.middle.y, ball.middle.z, size};
+        const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
+        const std::array<float, 4> burst{ball.burst, 0.0f, 0.0f, 0.0f};
+        bgfx::setVertexBuffer(0, &vertices);
+        bgfx::setIndexBuffer(m_state->quad);
+        bgfx::setUniform(m_state->ballAt, at.data());
+        bgfx::setUniform(m_state->ballEye, eye.data());
+        bgfx::setUniform(m_state->ballBurst, burst.data());
+        bgfx::setState(kState);
+        render::submit(reflection ? kReflectionView : kWorldView, m_state->ball);
+    }
+}
+
+void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double seconds,
+                       const std::vector<bool>& sectors, bool reflection) {
+    const Vec3 forward = camera.forward();
+    const Vec3 right = glm::normalize(camera.right());
+    const Vec3 up = glm::normalize(glm::cross(right, forward));
+    // The sprites' own right: level, square to the eye's direction.
+    const Vec3 level{right.x, right.y, 0.0f};
+    const Vec3 aside = glm::length(level) > 0.0f ? glm::normalize(level) : Vec3(1.0f, 0.0f, 0.0f);
+    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA |
+                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    for (const auto& fire : fires) {
+        if (fire.sector != 0 && !sectors.empty() &&
+            (fire.sector >= sectors.size() || !sectors[fire.sector])) {
+            continue;
+        }
+        if (fire.head <= 0.0f || fire.flame <= 0.0f || fire.pixel <= 0.0f) {
+            continue;
+        }
+        const Vec3 seat = fire.base + (aside * (fire.across * fire.pixel));
+        // Without a rag its height is 0: the shader then draws no rag and no
+        // flame below the top.
+        const float ragRadius = kRagRadius * fire.head;
+        const float ragHeight = fire.rag ? kRagHeight * fire.head : 0.0f;
+        const std::array<float, 4> mouth{fire.rag ? kRagMouth * ragRadius : kCupMouth * fire.head,
+                                         fire.rag ? kRagBody * ragRadius : kCupBody * fire.head,
+                                         fire.pileDepth, fire.pileWidth / 2.0f};
+        const float flameRadius = kFlameRadius * fire.head;
+        // The sphere round the fire's cylinder, in map units.
+        const float low = -std::max(ragHeight, fire.pileDepth) - 1.0f;
+        const float high = fire.flame + kReach;
+        const float across = std::max(flameRadius, fire.pileWidth / 2.0f) + kReach;
+        const float half = (high - low) / 2.0f;
+        const Vec3 middle = seat + (Vec3(0.0f, 0.0f, 1.0f) * ((low + half) * fire.pixel));
+        const float radius = std::sqrt((across * across) + (half * half)) * fire.pixel;
+        const Vec3 toEye = camera.position - middle;
+        const float distance = glm::length(toEye);
+        // Turned to the eye before the sphere, so that what stands behind
+        // (the shaft) does not hide it and its side covers the sphere seen.
+        if (distance <= radius * 1.05f || bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
+            continue;
+        }
+        const Vec3 front = middle + (toEye * (radius / distance));
+        bgfx::TransientVertexBuffer vertices{};
+        bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
+        auto* v = reinterpret_cast<Vertex*>(vertices.data);
+        const auto corner = [&](float x, float y) {
+            const Vec3 p = front + (right * (x * radius)) + (up * (y * radius));
+            return Vertex{.x = p.x, .y = p.y, .z = p.z};
+        };
+        v[0] = corner(-1.0f, -1.0f);
+        v[1] = corner(1.0f, -1.0f);
+        v[2] = corner(1.0f, 1.0f);
+        v[3] = corner(-1.0f, 1.0f);
+        const std::array<float, 4> base{seat.x, seat.y, seat.z, fire.pixel};
+        const std::array<float, 4> shape{ragRadius, ragHeight, fire.flame, flameRadius};
+        // Its own seconds kept small, for the precision of the noise: within
+        // a while after which every drift of the shader's noise has gone
+        // whole rounds of its 289 cells (0.3, 1.6 and 2.4 a second), so that
+        // nothing jumps.
+        const float own = static_cast<float>(std::fmod(seconds + static_cast<double>(fire.seed), kRound));
+        const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
+        bgfx::setVertexBuffer(0, &vertices);
+        bgfx::setIndexBuffer(m_state->quad);
+        bgfx::setUniform(m_state->base, base.data());
+        bgfx::setUniform(m_state->shape, shape.data());
+        bgfx::setUniform(m_state->eye, eye.data());
+        bgfx::setUniform(m_state->mouth, mouth.data());
+        bgfx::setState(kState);
+        render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
+    }
+}
+
+} // namespace mm6r::render

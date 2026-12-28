@@ -5232,7 +5232,18 @@ void InGame::showGround() {
         const float yaw = missile.velocity.x != 0.0f || missile.velocity.y != 0.0f
                               ? std::atan2(missile.velocity.y, missile.velocity.x)
                               : 0.0f;
-        objects.push_back({.position = missile.position, .kind = missile.kind, .sector = sector, .yaw = yaw});
+        std::optional<float> left;
+        if (missile.burst) {
+            const auto* desc = m_catalog->objects().byId(missile.kind);
+            left = desc != nullptr && desc->lifetime > 0
+                       ? static_cast<float>(missile.ticks) / static_cast<float>(desc->lifetime)
+                       : 0.0f;
+        }
+        objects.push_back({.position = missile.position,
+                           .kind = missile.kind,
+                           .sector = sector,
+                           .yaw = yaw,
+                           .burstLeft = left});
     }
     m_view->setObjects(objects);
     m_shownGround = m_world.groundChanges();

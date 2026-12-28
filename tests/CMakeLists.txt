@@ -39,6 +39,10 @@ add_executable(mm6r_tests
     unit/assets/test_texture_seams.cpp
     unit/assets/test_texture_seams_corpus.cpp
     unit/assets/test_water_sprites.cpp
+    unit/assets/test_fire_light.cpp
+    unit/assets/test_fire_sprites.cpp
+    unit/assets/test_still_water.cpp
+    unit/assets/test_trails.cpp
     unit/assets/test_made_images.cpp
     unit/assets/test_model.cpp
     unit/assets/test_art_pack.cpp

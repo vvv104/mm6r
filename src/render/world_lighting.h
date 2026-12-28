@@ -20,6 +20,16 @@ public:
           m_lights(bgfx::createUniform("u_lights", bgfx::UniformType::Vec4, static_cast<u16>(kMaxLights))),
           m_brightness(bgfx::createUniform("u_lightBrightness", bgfx::UniformType::Vec4,
                                            static_cast<u16>(kMaxLights))),
+          m_fireLights(
+              bgfx::createUniform("u_fireLights", bgfx::UniformType::Vec4, static_cast<u16>(kMaxFireLights))),
+          m_fireColours(bgfx::createUniform("u_fireColours", bgfx::UniformType::Vec4,
+                                            static_cast<u16>(kMaxFireLights))),
+          m_fireCount(bgfx::createUniform("u_fireCount", bgfx::UniformType::Vec4)),
+          m_fireShadow(bgfx::createUniform("u_fireShadow", bgfx::UniformType::Vec4)),
+          m_fireShadowMatrices(bgfx::createUniform("u_fireShadowMtx", bgfx::UniformType::Mat4,
+                                                   static_cast<u16>(kShadowedFires * kFireShadowSides))),
+          m_firePoint(bgfx::createUniform("u_firePoint", bgfx::UniformType::Vec4)),
+          m_fireShadowSampler(bgfx::createUniform("s_fireShadow", bgfx::UniformType::Sampler)),
           m_fog(bgfx::createUniform("u_fog", bgfx::UniformType::Vec4)),
           m_fogEdge(bgfx::createUniform("u_fogEdge", bgfx::UniformType::Vec4)),
           m_mist(bgfx::createUniform("u_mist", bgfx::UniformType::Vec4)),
@@ -48,6 +58,7 @@ public:
           m_waveTurns(bgfx::createUniform("u_waveTurns", bgfx::UniformType::Vec4)),
           m_splashes(
               bgfx::createUniform("u_splashes", bgfx::UniformType::Vec4, static_cast<u16>(kMaxSplashes))),
+          m_drops(bgfx::createUniform("u_drops", bgfx::UniformType::Vec4, static_cast<u16>(kMaxDrops))),
           m_waveSampler(bgfx::createUniform("s_waves", bgfx::UniformType::Sampler)),
           m_clip(bgfx::createUniform("u_clip", bgfx::UniformType::Vec4)),
           m_reflect(bgfx::createUniform("u_reflect", bgfx::UniformType::Vec4)),
@@ -68,6 +79,7 @@ public:
         bgfx::destroy(m_reflect);
         bgfx::destroy(m_clip);
         bgfx::destroy(m_waveSampler);
+        bgfx::destroy(m_drops);
         bgfx::destroy(m_splashes);
         bgfx::destroy(m_waveTurns);
         bgfx::destroy(m_waves);
@@ -94,6 +106,13 @@ public:
         bgfx::destroy(m_mist);
         bgfx::destroy(m_fogEdge);
         bgfx::destroy(m_fog);
+        bgfx::destroy(m_fireShadowSampler);
+        bgfx::destroy(m_firePoint);
+        bgfx::destroy(m_fireShadowMatrices);
+        bgfx::destroy(m_fireShadow);
+        bgfx::destroy(m_fireCount);
+        bgfx::destroy(m_fireColours);
+        bgfx::destroy(m_fireLights);
         bgfx::destroy(m_brightness);
         bgfx::destroy(m_lights);
         bgfx::destroy(m_lighting);
@@ -105,7 +124,8 @@ public:
     // faces are water, under our own light drawn with waves mirroring the sky;
     // `terrain`: the ground, the waves washing onto its shores; `falling`: a
     // sprite whose marked pixels are a fountain's falling water, drawn as
-    // water under the sky (the sun on).
+    // water under the sky (the sun on). Water indoors (IndoorLighting::
+    // stillWater) lies still, rings spreading on it from drops.
     void set(const IndoorLighting& lighting, bool water = false, bool terrain = false,
              bool falling = false) const {
         const std::size_t count = lighting.enabled ? std::min(lighting.lights.size(), kMaxLights) : 0;
@@ -124,6 +144,41 @@ public:
                                               assets::kFullDarknessDepth * lighting.reach,
                                               lighting.uniformDarkness};
         bgfx::setUniform(m_lighting, parameters.data());
+        const bool sprite = lighting.firePoint.w > 0.0f;
+        const std::size_t fires =
+            lighting.enabled || sprite ? std::min(lighting.fires.size(), kMaxFireLights) : 0;
+        std::array<float, 4 * kMaxFireLights> firePlaces{};
+        std::array<float, 4 * kMaxFireLights> fireColours{};
+        for (std::size_t i = 0; i < fires; ++i) {
+            const auto& fire = lighting.fires[i];
+            firePlaces[(4 * i) + 0] = fire.position.x;
+            firePlaces[(4 * i) + 1] = fire.position.y;
+            firePlaces[(4 * i) + 2] = fire.position.z;
+            firePlaces[(4 * i) + 3] = fire.radius;
+            fireColours[(4 * i) + 0] = fire.colour.x;
+            fireColours[(4 * i) + 1] = fire.colour.y;
+            fireColours[(4 * i) + 2] = fire.colour.z;
+        }
+        const std::array<float, 4> fireCount{static_cast<float>(fires), 0.0f, 0.0f, 0.0f};
+        bgfx::setUniform(m_fireCount, fireCount.data());
+        if (fires > 0) {
+            bgfx::setUniform(m_fireLights, firePlaces.data(), static_cast<u16>(kMaxFireLights));
+            bgfx::setUniform(m_fireColours, fireColours.data(), static_cast<u16>(kMaxFireLights));
+        }
+        const auto& fireShadows = lighting.fireShadows;
+        const std::size_t shadowed =
+            fireShadows.texture != 0xFFFF ? std::min({fireShadows.count, fires, kShadowedFires}) : 0;
+        const std::array<float, 4> fireShadow{static_cast<float>(shadowed), fireShadows.texelShare, 0.0f,
+                                              0.0f};
+        bgfx::setUniform(m_fireShadow, fireShadow.data());
+        const std::array<float, 4> firePoint{lighting.firePoint.x, lighting.firePoint.y, lighting.firePoint.z,
+                                             lighting.firePoint.w};
+        bgfx::setUniform(m_firePoint, firePoint.data());
+        if (shadowed > 0) {
+            bgfx::setUniform(m_fireShadowMatrices, fireShadows.lookup.data(),
+                             static_cast<u16>(kShadowedFires * kFireShadowSides));
+            bgfx::setTexture(kFireShadowStage, m_fireShadowSampler, bgfx::TextureHandle{fireShadows.texture});
+        }
         const std::array<float, 4> fog{lighting.fog.r, lighting.fog.g, lighting.fog.b, lighting.fog.a};
         const std::array<float, 4> fogEdge{lighting.fogEdge.x, lighting.fogEdge.y, 0.0f, 0.0f};
         bgfx::setUniform(m_fog, fog.data());
@@ -180,13 +235,14 @@ public:
         const bool waves = water && lighting.enabled && sun.on;
         const Vec2 wind = lighting.sky.wind;
         const bool fountain = falling && sun.on;
-        const std::array<float, 4> waterValues{waves ? 1.0f : (fountain ? 2.0f : 0.0f), lighting.waterSeconds,
-                                               wind.x, wind.y};
+        const bool still = water && lighting.enabled && lighting.stillWater;
+        const std::array<float, 4> waterValues{waves ? 1.0f : (fountain ? 2.0f : (still ? 3.0f : 0.0f)),
+                                               lighting.waterSeconds, wind.x, wind.y};
         bgfx::setUniform(m_water, waterValues.data());
         const std::array<float, 4> clip{lighting.clip.x, lighting.clip.y, 0.0f, 0.0f};
         bgfx::setUniform(m_clip, clip.data());
         const auto& mirror = lighting.reflection;
-        const bool mirrored = waves && mirror.x > 0.5f && lighting.reflectionTexture != 0xFFFF;
+        const bool mirrored = (waves || still) && mirror.x > 0.5f && lighting.reflectionTexture != 0xFFFF;
         const std::array<float, 4> reflect{mirrored ? 1.0f : 0.0f, mirror.y, mirror.z, mirror.w};
         bgfx::setUniform(m_reflect, reflect.data());
         if (mirrored) {
@@ -226,6 +282,11 @@ public:
                 bgfx::setTexture(kWaveStage, m_waveSampler, bgfx::TextureHandle{lighting.waveTexture});
             }
         }
+        if (still && !waves && !fountain) {
+            const std::array<float, 4> eye{lighting.eye.x, lighting.eye.y, lighting.eye.z, 1.0f};
+            bgfx::setUniform(m_eye, eye.data());
+            bgfx::setUniform(m_drops, lighting.drops.data(), static_cast<u16>(kMaxDrops));
+        }
         if (waves || washed || fountain) {
             const auto& own = lighting.waterColour;
             const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
@@ -241,6 +302,13 @@ private:
     bgfx::UniformHandle m_lighting;
     bgfx::UniformHandle m_lights;
     bgfx::UniformHandle m_brightness;
+    bgfx::UniformHandle m_fireLights;
+    bgfx::UniformHandle m_fireColours;
+    bgfx::UniformHandle m_fireCount;
+    bgfx::UniformHandle m_fireShadow;
+    bgfx::UniformHandle m_fireShadowMatrices;
+    bgfx::UniformHandle m_firePoint;
+    bgfx::UniformHandle m_fireShadowSampler;
     bgfx::UniformHandle m_fog;
     bgfx::UniformHandle m_fogEdge;
     bgfx::UniformHandle m_mist;
@@ -267,6 +335,7 @@ private:
     bgfx::UniformHandle m_waves;
     bgfx::UniformHandle m_waveTurns;
     bgfx::UniformHandle m_splashes;
+    bgfx::UniformHandle m_drops;
     bgfx::UniformHandle m_waveSampler;
     bgfx::UniformHandle m_clip;
     bgfx::UniformHandle m_reflect;
@@ -282,6 +351,8 @@ private:
     static constexpr u8 kShoreStage = 6;
     // The stage of the water's waves (water.sh).
     static constexpr u8 kWaveStage = 7;
+    // The fires' shadows (FireShadows).
+    static constexpr u8 kFireShadowStage = 11;
 };
 
 } // namespace mm6r::render

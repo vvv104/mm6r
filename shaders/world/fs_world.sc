@@ -28,9 +28,11 @@ $input v_texcoord0, v_world, v_shade, v_face, v_range
 
 #include "clouds.sh"
 #include "sky.sh"
+#include "still_water.sh"
 #include "water.sh"
 
 #define MAX_LIGHTS 32
+#define MAX_FIRE_LIGHTS 16
 
 SAMPLER2D(s_texture, 0);
 SAMPLER2DSHADOW(s_shadow0, 1);
@@ -42,11 +44,20 @@ SAMPLER2D(s_shore, 6);
 SAMPLER2D(s_textureHeld, 8);  // s_texture held at its edges both ways
 SAMPLER2D(s_textureHeldU, 9); // across u alone
 SAMPLER2D(s_textureHeldV, 10); // across v alone
+SAMPLER2DSHADOW(s_fireShadow, 11); // the depth round our fires (render/fire_shadows.h)
+SAMPLER2D(s_bottom, 12); // still water's bottom: its pool's stone (u_uvOffset.w 1)
 uniform vec4 u_color;
+uniform vec4 u_uvOffset; // w: 1 for still water with a bottom of its own (s_bottom)
 uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness,
                                             // w: uniform darkness (0 or more) instead of the depth term
 uniform vec4 u_lights[MAX_LIGHTS];          // xyz: position, w: radius
 uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31, y: its sector counted from 1 (0: any)
+uniform vec4 u_fireLights[MAX_FIRE_LIGHTS];  // our fires' lights: xyz position, w radius
+uniform vec4 u_fireColours[MAX_FIRE_LIGHTS]; // rgb: their colour as strong as they flicker now
+uniform vec4 u_fireCount;                    // x: how many
+uniform vec4 u_fireShadow;                   // x: how many of the first cast shadows, y: a texel of the atlas
+uniform mat4 u_fireShadowMtx[96];            // each shadowed fire's sides (+x, -x, +y, -y, +z, -z) to the atlas
+uniform vec4 u_firePoint;                    // a sprite: xyz its middle, w its size (0: not a sprite)
 uniform vec4 u_fog;                         // rgb: the fog over the neighbouring maps, w: 1 to draw it
 uniform vec4 u_fogEdge;                     // x: the edge, y: the depth (assets::fogShare)
 uniform vec4 u_mist;                        // rgb: the map's fog, w: its share beyond its end (0: none)
@@ -67,6 +78,80 @@ uniform vec4 u_shore;                       // x: 1 if s_shore holds how far the
                                             // (red: the distance from the water's edge, seaward above 0.5)
 uniform vec4 u_reflect;                     // x: 1 if the mirrored world's picture is there, yz: 1 over the view's
                                             // size in pixels, w: the water's level it is mirrored at
+
+// 1 where fire `i` sees `world` (of a face `normal`, or zero), 0 in its
+// shadow: the side of its cube the point lies on, four samples half a texel
+// apart there of the distance kept, as a share of its reach (that of
+// render::fireShadowReach), against the point's own; the same whichever
+// side sees a point, so that no seam shows where two meet. The point is pushed off its face and towards
+// the fire a little, the more the farther, so that a face does not shade
+// itself.
+float fireSeen(int i, vec3 world, vec3 normal)
+{
+	vec3 off = world - u_fireLights[i].xyz;
+	float away = length(off);
+	vec3 lifted = world - off / max(away, 0.001) * (1.0 + away * 0.01);
+	if (dot(normal, normal) > 0.0001)
+	{
+		lifted += normalize(normal) * (1.0 + away * 0.006);
+	}
+	// The side by the point looked up, not the one on the face: pushed off
+	// the face it can cross into the next side, and its samples would then
+	// reach past its side's square into the next one's (thin dark lines
+	// along where two sides meet).
+	vec3 seen = lifted - u_fireLights[i].xyz;
+	vec3 size = abs(seen);
+	int side = size.x >= size.y && size.x >= size.z ? (seen.x >= 0.0 ? 0 : 1)
+	         : (size.y >= size.z ? (seen.y >= 0.0 ? 2 : 3) : (seen.z >= 0.0 ? 4 : 5));
+	vec4 at = mul(u_fireShadowMtx[i * 6 + side], vec4(lifted, 1.0));
+	at.xy /= at.w;
+	at.z = length(lifted - u_fireLights[i].xyz) / max(u_fireLights[i].w, 12.0);
+	float t = u_fireShadow.y * 0.5;
+	float lit = shadow2D(s_fireShadow, vec3(at.xy + vec2(-t, -t), at.z));
+	lit += shadow2D(s_fireShadow, vec3(at.xy + vec2(t, -t), at.z));
+	lit += shadow2D(s_fireShadow, vec3(at.xy + vec2(-t, t), at.z));
+	lit += shadow2D(s_fireShadow, vec3(at.xy + vec2(t, t), at.z));
+	return lit * 0.25;
+}
+
+// Our fires' light on `world` of a face `normal` (zero: a sprite, by half),
+// added over the rest (assets/fire_light.h has the same formula), in their
+// shadows none; in w how deep in a fire's shadow it lies (its falloff where
+// the fire does not see it), by which the rest of its light dims, so that a
+// shadow stands out (the user's wish). A sprite's point (`reach` its size)
+// is taken towards each fire by its size, so that its own shadow does not
+// shade it.
+vec4 fireLight(vec3 world, vec3 normal, float reach)
+{
+	vec3 sum = vec3_splat(0.0);
+	float dark = 0.0;
+	float length2 = dot(normal, normal);
+	for (int i = 0; i < MAX_FIRE_LIGHTS; ++i)
+	{
+		if (float(i) >= u_fireCount.x)
+		{
+			break;
+		}
+		vec3 towards = u_fireLights[i].xyz - world;
+		float away = length(towards);
+		if (away < u_fireLights[i].w)
+		{
+			float fall = 1.0 - away / u_fireLights[i].w;
+			float facing = length2 > 0.0001 ? max(dot(normal * inversesqrt(length2), towards / max(away, 0.001)), 0.0) : 0.5;
+			if (facing > 0.0 && float(i) < u_fireShadow.x)
+			{
+				float seen = fireSeen(i, world + towards / max(away, 0.001) * min(reach, away * 0.8), normal);
+				facing *= seen;
+				dark = max(dark, sqrt(fall) * (1.0 - seen));
+			}
+			sum += u_fireColours[i].rgb * (fall * fall * facing);
+		}
+	}
+	return vec4(sum, dark);
+}
+
+// How much of the rest of the light stays deep in a fire's shadow.
+#define FIRE_SHADOW_KEEPS 0.3
 
 bool withinSquare(vec4 at)
 {
@@ -162,6 +247,15 @@ void main()
 	vec2 uv = v_texcoord0;
 	vec2 slopeX = dFdx(uv);
 	vec2 slopeY = dFdy(uv);
+	// Still water (indoors, u_water.x 3): its sway and the rings of drops
+	// bend what is seen through it, some texels at most (still_water.sh).
+	bool stillFace = u_water.x > 2.5;
+	vec3 still = vec3_splat(0.0);
+	if (stillFace)
+	{
+		still = stillWater(v_world.xy, u_water.y);
+		uv += still.xy * 8.0 / vec2(textureSize(s_texture, 0));
+	}
 	vec4 color;
 	if (v_range.x <= v_range.z)
 	{
@@ -199,7 +293,7 @@ void main()
 	// A fountain's falling water, marked in its picture (u_water.x 2;
 	// water_sprites.h): drawn as water at the end.
 	vec3 painted = color.rgb;
-	float falling = u_water.x > 1.5 ? clamp((0.95 - color.a) / 0.15, 0.0, 1.0) : 0.0;
+	float falling = u_water.x > 1.5 && u_water.x < 2.5 ? clamp((0.95 - color.a) / 0.15, 0.0, 1.0) : 0.0;
 	bool waterFace = u_water.x > 0.5 && u_water.x < 1.5;
 	// A pixel's sides on the face in map units (for the water's waves),
 	// taken before any branch.
@@ -219,8 +313,26 @@ void main()
 	{
 		color.rgb = u_waterColour.rgb;
 	}
+	// Still water: its bottom seen through it, of its pool's stone where it
+	// has one (laid flat by the map's units, bent by the surface), else its
+	// own texture; tinted by the water and darker for the depth; lighter
+	// where the surface leans toward the eye, darker away, the rings'
+	// crests glinting.
+	if (stillFace)
+	{
+		if (u_uvOffset.w > 0.5)
+		{
+			vec2 size = vec2(textureSize(s_bottom, 0));
+			vec2 at = v_world.xy / size;
+			color.rgb = texture2DGrad(s_bottom, at + still.xy * 6.0 / size, dFdx(at), dFdy(at)).rgb;
+		}
+		vec2 toEye = u_eye.xy - v_world.xy;
+		float facing = dot(still.xy, toEye / max(length(toEye), 1.0));
+		color.rgb *= vec3(0.58, 0.72, 0.74) * (1.0 + 1.5 * facing + still.z);
+	}
 	if (u_lighting.y > 0.5)
 	{
+		vec3 unlit = color.rgb;
 		bool daylit = u_daylight.w > 0.5;
 		float level = daylit ? 31.0 : (u_lighting.w >= 0.0 ? u_lighting.w : v_shade.y * clamp(v_shade.x / u_lighting.z, 0.0, 1.0));
 		for (int i = 0; i < MAX_LIGHTS; ++i)
@@ -331,6 +443,19 @@ void main()
 		{
 			color.rgb *= near;
 		}
+		vec4 fire = fireLight(v_world, v_face.xyz, 0.0);
+		color.rgb = color.rgb * mix(1.0, FIRE_SHADOW_KEEPS, fire.w) + unlit * fire.rgb;
+		// Still water: the world mirrored in it over the bottom (the walls,
+		// the fires, what stands by), shaken by the surface; the more, the
+		// lower the eye looks across it.
+		if (stillFace && u_reflect.x > 0.5 && abs(v_world.z - u_reflect.w) < 16.0)
+		{
+			vec3 toEye = normalize(u_eye.xyz - v_world);
+			float mirrors = 0.35 + 0.6 * pow(1.0 - max(toEye.z, 0.0), 4.0);
+			vec2 uv = gl_FragCoord.xy * u_reflect.yz + still.xy * 0.04;
+			vec4 seen = texture2DLod(s_reflection, vec2(uv.x, 1.0 - uv.y), 0.0);
+			color.rgb = mix(color.rgb, seen.rgb, mirrors * seen.a);
+		}
 	}
 	if (u_shadowPoint.w > 0.5)
 	{
@@ -344,6 +469,12 @@ void main()
 	else
 	{
 		gl_FragColor = color * u_color;
+	}
+	// A sprite: our fires' light at its middle, shadowed.
+	if (u_firePoint.w > 0.0)
+	{
+		vec4 fire = fireLight(u_firePoint.xyz, vec3_splat(0.0), u_firePoint.w);
+		gl_FragColor.rgb = gl_FragColor.rgb * mix(1.0, FIRE_SHADOW_KEEPS, fire.w) + color.rgb * fire.rgb;
 	}
 	if (falling > 0.0)
 	{
