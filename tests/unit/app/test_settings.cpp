@@ -251,3 +251,57 @@ TEST_CASE("places: the source tree is found above the program built in it") {
     CHECK_FALSE(mm6r::app::sourceTreeAbove(elsewhere).has_value());
     std::filesystem::remove_all(root);
 }
+
+TEST_CASE("places: a folder is written into when a file can be made there") {
+    const auto root = std::filesystem::temp_directory_path() / "mm6r-write-test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    CHECK(mm6r::app::canWriteInto(root));
+    CHECK(std::filesystem::is_empty(root)); // the file made to try is gone
+    CHECK_FALSE(mm6r::app::canWriteInto(root / "missing"));
+    std::filesystem::remove_all(root);
+}
+
+TEST_CASE("places: VirtualStore holds a folder's path without its drive") {
+    const auto drive = std::filesystem::temp_directory_path().root_path();
+    const auto store = std::filesystem::path("Local");
+    CHECK(mm6r::app::virtualStoreFor(drive / "Program Files (x86)" / "MM6", store) ==
+          store / "VirtualStore" / "Program Files (x86)" / "MM6");
+}
+
+TEST_CASE("places: a folder shared with the original, its own when written, else VirtualStore over it") {
+    const auto root = std::filesystem::temp_directory_path() / "mm6r-shared-test";
+    std::filesystem::remove_all(root);
+    const auto game = root / "game" / "Saves";
+    const auto local = root / "local";
+    std::filesystem::create_directories(game);
+    std::ofstream(game / "save000.mm6") << "game's";
+    std::ofstream(game / "save001.mm6") << "game's";
+
+    const auto own = mm6r::app::sharedFolder(game, /*writable=*/true, local);
+    CHECK(own.written == game);
+    CHECK_FALSE(own.under.has_value());
+    CHECK(own.read("save000.mm6") == game / "save000.mm6");
+    CHECK(own.write("save000.mm6") == game / "save000.mm6");
+
+    const auto stored = mm6r::app::sharedFolder(game, /*writable=*/false, local);
+    const auto store = mm6r::app::virtualStoreFor(game, local);
+    CHECK(stored.written == store);
+    CHECK(stored.under == game);
+    std::filesystem::create_directories(store);
+    std::ofstream(store / "save001.mm6") << "stored";
+    // As the original sees it: the stored copy over the game's.
+    CHECK(stored.read("save000.mm6") == game / "save000.mm6");
+    CHECK(stored.read("save001.mm6") == store / "save001.mm6");
+    CHECK(stored.read("save002.mm6") == store / "save002.mm6");
+    CHECK(stored.write("save000.mm6") == store / "save000.mm6");
+    std::filesystem::remove_all(root);
+}
+
+TEST_CASE("places: mm6r's own files beside the program, else in its folder of the user's data, else nowhere") {
+    const auto program = std::filesystem::path("program");
+    const auto local = std::filesystem::path("local");
+    CHECK(mm6r::app::ownWrittenFolder(program, /*writable=*/true, local) == program);
+    CHECK(mm6r::app::ownWrittenFolder(program, /*writable=*/false, local) == local / "mm6r");
+    CHECK(mm6r::app::ownWrittenFolder(program, /*writable=*/false, {}).empty());
+}

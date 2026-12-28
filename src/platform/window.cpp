@@ -497,9 +497,16 @@ std::optional<Key> keyNamed(std::string_view name) {
     return std::nullopt;
 }
 
-std::string programDirectory() {
+std::filesystem::path programDirectory() {
     const char* base = SDL_GetBasePath();
-    return base != nullptr ? std::string(base) : std::string();
+    if (base == nullptr) {
+        return {};
+    }
+    // SDL's path is UTF-8; read as such, not in the system's code page. It
+    // ends with a separator, dropped: the folder itself.
+    const std::string_view text(base);
+    const std::filesystem::path dir{std::u8string(text.begin(), text.end())};
+    return dir.has_filename() ? dir : dir.parent_path();
 }
 
 std::optional<Event> pollEvent() {

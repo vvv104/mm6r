@@ -2,6 +2,7 @@
 
 #include "mm6r/core/log.h"
 #include "mm6r/core/png.h"
+#include "mm6r/platform/crash.h"
 #include "mm6r/shaders/imgui.h"
 
 #include <bgfx/bgfx.h>
@@ -14,6 +15,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdlib>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -129,10 +131,11 @@ public:
     std::atomic<bool> captured{false};
 
     void fatal(const char* filePath, uint16_t line, bgfx::Fatal::Enum code, const char* text) override {
-        core::logger("render")->critical("bgfx: {} ({}:{})", text, filePath, line);
         if (code != bgfx::Fatal::DebugCheck) {
-            std::abort();
+            // The crash report says what (a shader that does not compile).
+            platform::crashWith(std::format("bgfx: {} ({}:{})", text, filePath, line));
         }
+        core::logger("render")->critical("bgfx: {} ({}:{})", text, filePath, line);
     }
     void traceVargs(const char* /*filePath*/, uint16_t /*line*/, const char* /*format*/,
                     va_list /*args*/) override {}
@@ -171,16 +174,22 @@ Callback& callback() {
     return instance;
 }
 
-// Graphics API tried first on each platform; bgfx picks another one if it
-// is unavailable.
-constexpr bgfx::RendererType::Enum preferredBackend() {
-#if defined(_WIN32)
-    return bgfx::RendererType::Direct3D12;
-#elif defined(__APPLE__)
-    return bgfx::RendererType::Metal;
-#else
-    return bgfx::RendererType::Vulkan;
-#endif
+bgfx::RendererType::Enum bgfxType(GraphicsApi api) {
+    switch (api) {
+    case GraphicsApi::Direct3D12:
+        return bgfx::RendererType::Direct3D12;
+    case GraphicsApi::Direct3D11:
+        return bgfx::RendererType::Direct3D11;
+    case GraphicsApi::Vulkan:
+        return bgfx::RendererType::Vulkan;
+    case GraphicsApi::OpenGL:
+        return bgfx::RendererType::OpenGL;
+    case GraphicsApi::Metal:
+        return bgfx::RendererType::Metal;
+    case GraphicsApi::Any:
+        break;
+    }
+    return bgfx::RendererType::Count;
 }
 
 bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& native, IVec2 size) {
@@ -208,19 +217,23 @@ bool sceneFromBottom() {
     return bgfx::getCaps()->originBottomLeft;
 }
 
-Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& window) {
+Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& window, GraphicsApi wanted) {
     auto native = window.nativeWindow();
     if (!native) {
         return native.error();
     }
     const IVec2 size = window.pixelSize();
-    if (!initBgfx(preferredBackend(), native.value(), size)) {
-        core::logger("render")->warn("preferred graphics API unavailable, letting bgfx choose");
-        if (!initBgfx(bgfx::RendererType::Count, native.value(), size)) {
-            return makeError("bgfx::init failed");
-        }
+    const auto log = core::logger("render");
+    for (const auto& card : graphicsCards()) {
+        log->info("graphics card: {}", card);
     }
-    return prepared(size);
+    for (const auto api : graphicsApisToTry(wanted)) {
+        if (initBgfx(bgfxType(api), native.value(), size)) {
+            return prepared(size);
+        }
+        log->warn("graphics: {} does not start", nameOf(api));
+    }
+    return makeError("no graphics API starts", std::string(nameOf(wanted)));
 }
 
 Result<std::unique_ptr<Renderer>> Renderer::createWithoutWindow(IVec2 size) {
@@ -247,7 +260,9 @@ Result<std::unique_ptr<Renderer>> Renderer::prepared(IVec2 size) {
         .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
         .end();
     auto renderer = std::unique_ptr<Renderer>(new Renderer(size));
-    core::logger("render")->info("graphics API: {}", Renderer::backendName());
+    const auto* caps = bgfx::getCaps();
+    core::logger("render")->info("graphics API: {}, card {:04x}:{:04x}", Renderer::backendName(), caps->vendorId,
+                                 caps->deviceId);
     return renderer;
 }
 

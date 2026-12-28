@@ -91,8 +91,8 @@ SaveSlot readSlot(const std::filesystem::path& file, bool autosave) {
     return slot;
 }
 
-std::filesystem::path saveFile(const std::filesystem::path& dir, int slot) {
-    return dir / std::format("save{:03}.mm6", slot);
+std::filesystem::path saveName(int slot) {
+    return std::format("save{:03}.mm6", slot);
 }
 
 void write(render::Canvas& canvas, const assets::FontAtlas& font, const render::Texture& texture,
@@ -108,31 +108,48 @@ void write(render::Canvas& canvas, const assets::FontAtlas& font, const render::
 
 } // namespace
 
-std::vector<SaveSlot> listSaves(const std::filesystem::path& dir, int slots) {
+std::vector<SaveSlot> listSaves(const SharedFolder& folder, int slots) {
     std::vector<SaveSlot> out;
     std::error_code error;
-    const auto add = [&](const std::filesystem::path& file, bool autosave) {
+    const auto add = [&](const std::filesystem::path& name, bool autosave) {
+        const auto file = folder.read(name);
         if (std::filesystem::is_regular_file(file, error)) {
             out.push_back(readSlot(file, autosave));
         }
     };
-    add(dir / "AutoSave.MM6", true);
+    add("AutoSave.MM6", true);
     for (int i = 0; i < slots; ++i) {
-        add(saveFile(dir, i), false);
+        add(saveName(i), false);
+    }
+    return out;
+}
+
+std::vector<SaveSlot> listSaves(const std::filesystem::path& dir, int slots) {
+    return listSaves(SharedFolder{.written = dir, .under = std::nullopt}, slots);
+}
+
+std::vector<SaveSlot> listPlaces(const SharedFolder& folder, int slots, const std::string& empty) {
+    std::vector<SaveSlot> out;
+    std::error_code error;
+    for (int i = 0; i < slots; ++i) {
+        const auto file = folder.write(saveName(i));
+        const auto read = folder.read(saveName(i));
+        if (!std::filesystem::is_regular_file(read, error)) {
+            out.push_back(SaveSlot{.file = file, .vacant = true, .name = empty});
+            continue;
+        }
+        auto slot = readSlot(read, false);
+        slot.file = file;
+        if (read != file) {
+            slot.readFrom = read;
+        }
+        out.push_back(std::move(slot));
     }
     return out;
 }
 
 std::vector<SaveSlot> listPlaces(const std::filesystem::path& dir, int slots, const std::string& empty) {
-    std::vector<SaveSlot> out;
-    std::error_code error;
-    for (int i = 0; i < slots; ++i) {
-        const auto file = saveFile(dir, i);
-        out.push_back(std::filesystem::is_regular_file(file, error)
-                          ? readSlot(file, false)
-                          : SaveSlot{.file = file, .vacant = true, .name = empty});
-    }
-    return out;
+    return listPlaces(SharedFolder{.written = dir, .under = std::nullopt}, slots, empty);
 }
 
 std::optional<std::size_t> lastSaved(std::span<const SaveSlot> slots) {
@@ -156,7 +173,8 @@ std::optional<std::size_t> slotOf(std::span<const SaveSlot> places, const std::f
     };
     const auto wanted = folded(file);
     for (std::size_t i = 0; i < places.size(); ++i) {
-        if (!places[i].autosave && folded(places[i].file) == wanted) {
+        if (!places[i].autosave && (folded(places[i].file) == wanted ||
+                                    (!places[i].readFrom.empty() && folded(places[i].readFrom) == wanted))) {
             return i;
         }
     }

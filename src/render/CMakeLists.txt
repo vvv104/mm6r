@@ -16,6 +16,7 @@ mm6r_add_module(render
         sprite_billboards.cpp
         fire_effects.cpp
         fire_shadows.cpp
+        graphics_api.cpp
         renderer.cpp
         outdoor_background.cpp
         sea_waves.cpp
@@ -31,6 +32,10 @@ mm6r_add_module(render
         bgfx::bgfx
         imgui::imgui
 )
+if(WIN32)
+    # The names of the graphics cards for the log (graphics_api.cpp).
+    target_link_libraries(mm6r_render PRIVATE dxgi)
+endif()
 
 foreach(group dome fire fireshadow gem imgui lacquer outline plasma shadow sky smoke tube world)
     set(shader_dir ${PROJECT_SOURCE_DIR}/shaders/${group})

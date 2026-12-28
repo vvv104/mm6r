@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/app/places.h"
 #include "mm6r/assets/asset_catalog.h"
 #include "mm6r/assets/font_atlas.h"
 #include "mm6r/core/image.h"
@@ -24,7 +25,10 @@ namespace mm6r::app {
 // header.bin's name and map file and the time, image.pcx its picture; one
 // without the picture is listed, nameless, and cannot be loaded.
 struct SaveSlot {
-    std::filesystem::path file{};
+    std::filesystem::path file{}; // the Save window's: where it is written
+    // Where it was read from, when not `file` (the game's own folder under
+    // VirtualStore's, places.h).
+    std::filesystem::path readFrom{};
     bool autosave = false; // AutoSave.MM6: named by GLOBAL.TXT 16, not by its header
     bool vacant = false;   // a place of the Save window with no save: `name` only says so
     std::string name{};
@@ -38,10 +42,13 @@ struct SaveSlot {
 // The saves of `dir` the Load window lists (read from the exe): AutoSave.MM6
 // first, then save000.mm6 to save<slots - 1>.mm6 that are there, in order,
 // with no gaps.
+[[nodiscard]] std::vector<SaveSlot> listSaves(const SharedFolder& folder, int slots);
 [[nodiscard]] std::vector<SaveSlot> listSaves(const std::filesystem::path& dir, int slots);
 // The places the Save window lists (read from the exe): save000.mm6 to
 // save<slots - 1>.mm6 each at its own, one with no save named `empty`; the
 // autosave is not among them.
+[[nodiscard]] std::vector<SaveSlot> listPlaces(const SharedFolder& folder, int slots,
+                                               const std::string& empty);
 [[nodiscard]] std::vector<SaveSlot> listPlaces(const std::filesystem::path& dir, int slots,
                                                const std::string& empty);
 

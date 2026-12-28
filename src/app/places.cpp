@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -68,6 +70,65 @@ const OwnFiles& ownFiles() {
 bool holdsGame(const std::filesystem::path& dir) {
     const auto data = childNamed(dir, "data");
     return data && childNamed(*data, "icons.lod").has_value();
+}
+
+bool canWriteInto(const std::filesystem::path& dir) {
+    const auto probe = dir / "mm6r-write-probe.tmp";
+    bool made = false;
+    {
+        std::ofstream out(probe, std::ios::binary | std::ios::trunc);
+        out << "mm6r";
+        out.close();
+        made = !out.fail();
+    }
+    std::error_code ignored;
+    std::filesystem::remove(probe, ignored);
+    return made;
+}
+
+std::filesystem::path localAppData() {
+#if defined(_WIN32)
+    wchar_t* buffer = nullptr;
+    std::size_t length = 0;
+    std::filesystem::path found;
+    if (_wdupenv_s(&buffer, &length, L"LOCALAPPDATA") == 0 && buffer != nullptr) {
+        found = buffer;
+    }
+    std::free(buffer);
+    return found;
+#else
+    return {};
+#endif
+}
+
+std::filesystem::path virtualStoreFor(const std::filesystem::path& dir, const std::filesystem::path& localAppData) {
+    return localAppData / "VirtualStore" / dir.relative_path();
+}
+
+std::filesystem::path SharedFolder::read(const std::filesystem::path& name) const {
+    std::error_code error;
+    const auto own = written / name;
+    if (!under || std::filesystem::exists(own, error)) {
+        return own;
+    }
+    const auto below = *under / name;
+    return std::filesystem::exists(below, error) ? below : own;
+}
+
+SharedFolder sharedFolder(const std::filesystem::path& dir, bool writable,
+                          const std::filesystem::path& localAppData) {
+    if (writable || localAppData.empty()) {
+        return {.written = dir, .under = std::nullopt};
+    }
+    return {.written = virtualStoreFor(dir, localAppData), .under = dir};
+}
+
+std::filesystem::path ownWrittenFolder(const std::filesystem::path& preferred, bool writable,
+                                       const std::filesystem::path& localAppData) {
+    if (writable) {
+        return preferred;
+    }
+    return localAppData.empty() ? std::filesystem::path() : localAppData / "mm6r";
 }
 
 std::filesystem::path settingsFile(const std::filesystem::path& programDir, const OwnFiles& own) {

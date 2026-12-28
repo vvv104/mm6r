@@ -3954,8 +3954,17 @@ void InGame::quickLoad() {
     }
 }
 
-void InGame::setSaves(std::filesystem::path dir, bool autosaves) {
-    m_saves = std::move(dir);
+std::string InGame::spotNow() const {
+    constexpr float kAngleUnitsPerTurn = 2048.0f;
+    const auto& party = m_world.party();
+    const auto turn = std::fmod((party.yaw / (2.0f * std::numbers::pi_v<float>)) + 1.0f, 1.0f);
+    return std::format("--map={} --at={},{},{},{} --ticks={}", m_world.mapFile(), std::lround(party.position.x),
+                       std::lround(party.position.y), std::lround(party.position.z),
+                       std::lround(turn * kAngleUnitsPerTurn), m_world.clock().ticks());
+}
+
+void InGame::setSaves(SharedFolder saves, bool autosaves) {
+    m_saves = std::move(saves);
     m_autosaves = autosaves;
     m_world.setLeavingMap([this] { autosave(SavePicture::World); });
 }
@@ -3963,7 +3972,7 @@ void InGame::setSaves(std::filesystem::path dir, bool autosaves) {
 void InGame::autosave(SavePicture picture) {
     // Not as the party dies, nor in the Arena (read from the exe).
     if (m_autosaves && !m_dying && !m_world.storyDoomed() && m_world.mapFile() != m_saveRules.never) {
-        saveGame(m_saves / "AutoSave.MM6", {}, picture);
+        saveGame(m_saves.write("AutoSave.MM6"), {}, picture);
     }
 }
 
@@ -9973,13 +9982,7 @@ bool InGame::handleEvent(const platform::Event& event) {
         return true;
     }
     if (m_controls.keys().spot.pressedBy(event)) {
-        constexpr float kAngleUnitsPerTurn = 2048.0f;
-        const auto& party = m_world.party();
-        const auto turn = std::fmod((party.yaw / (2.0f * std::numbers::pi_v<float>)) + 1.0f, 1.0f);
-        m_spot = std::format("--map={} --at={},{},{},{} --ticks={}", m_world.mapFile(),
-                             std::lround(party.position.x), std::lround(party.position.y),
-                             std::lround(party.position.z), std::lround(turn * kAngleUnitsPerTurn),
-                             m_world.clock().ticks());
+        m_spot = spotNow();
         if (m_characterWindow) {
             m_message = m_characterWindow->strings().get("spot.noted");
             m_messageSeconds = kMessageSeconds;

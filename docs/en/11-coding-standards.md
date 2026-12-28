@@ -43,6 +43,8 @@
 
 spdlog, categories per module (`data`, `game.evt`, `render`…), levels configured from the config. Debug logging of EVT events is enabled by a flag.
 
+Every category writes to stderr, to the last 200 lines in memory and to `mm6r.log` (each line at once, the run before kept as `mm6r.old.log`), the first line the version. A crash writes `mm6r-crash-<date>_<time>.txt` with the stack and the last lines. mm6r writes only beside the program, else into `%LOCALAPPDATA%\mm6r`; the files shared with the original where it writes them (ADR-0019).
+
 ## Commits and PRs
 
 - Conventional Commits: `feat(data): parse BLV sectors`, `fix(game): door collision`. The message describes only the change: no `Co-Authored-By:` trailers and no "Generated with …" signatures.

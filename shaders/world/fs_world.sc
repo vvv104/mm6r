@@ -31,6 +31,25 @@ $input v_texcoord0, v_world, v_shade, v_face, v_range
 #include "still_water.sh"
 #include "water.sh"
 
+// A lookup with the screen's slopes given. For OpenGL (GLSL 1.20) shaderc
+// names it textureGradARB, which no driver knows, and the shader does not
+// compile (ADR-0019); nor may the level be left to the lookup, inside
+// branches it is undefined (the textures came out blurred). There the level
+// is found from the same slopes, the texture's mip filtering without its
+// anisotropy.
+#if BGFX_SHADER_LANGUAGE_GLSL
+float gradLevel(vec2 _dPdx, vec2 _dPdy, vec2 _size)
+{
+	vec2 across = _dPdx * _size;
+	vec2 down = _dPdy * _size;
+	return max(0.0, 0.5 * log2(max(max(dot(across, across), dot(down, down)), 1e-8)));
+}
+#define gradLookup(_sampler, _coord, _dPdx, _dPdy) \
+	texture2DLod(_sampler, _coord, gradLevel(_dPdx, _dPdy, vec2(textureSize(_sampler, 0))))
+#else
+#define gradLookup(_sampler, _coord, _dPdx, _dPdy) texture2DGrad(_sampler, _coord, _dPdx, _dPdy)
+#endif
+
 #define MAX_LIGHTS 32
 #define MAX_FIRE_LIGHTS 16
 
@@ -271,24 +290,24 @@ void main()
 		                   holdV ? clamp(kept.y - copy.y, 0.0, 1.0) : kept.y);
 		if (holdU && holdV)
 		{
-			color = texture2DGrad(s_textureHeld, within, slopeX, slopeY);
+			color = gradLookup(s_textureHeld, within, slopeX, slopeY);
 		}
 		else if (holdU)
 		{
-			color = texture2DGrad(s_textureHeldU, within, slopeX, slopeY);
+			color = gradLookup(s_textureHeldU, within, slopeX, slopeY);
 		}
 		else if (holdV)
 		{
-			color = texture2DGrad(s_textureHeldV, within, slopeX, slopeY);
+			color = gradLookup(s_textureHeldV, within, slopeX, slopeY);
 		}
 		else
 		{
-			color = texture2DGrad(s_texture, kept, slopeX, slopeY);
+			color = gradLookup(s_texture, kept, slopeX, slopeY);
 		}
 	}
 	else
 	{
-		color = texture2DGrad(s_texture, uv, slopeX, slopeY);
+		color = gradLookup(s_texture, uv, slopeX, slopeY);
 	}
 	// A fountain's falling water, marked in its picture (u_water.x 2;
 	// water_sprites.h): drawn as water at the end.
@@ -324,7 +343,7 @@ void main()
 		{
 			vec2 size = vec2(textureSize(s_bottom, 0));
 			vec2 at = v_world.xy / size;
-			color.rgb = texture2DGrad(s_bottom, at + still.xy * 6.0 / size, dFdx(at), dFdy(at)).rgb;
+			color.rgb = gradLookup(s_bottom, at + still.xy * 6.0 / size, dFdx(at), dFdy(at)).rgb;
 		}
 		vec2 toEye = u_eye.xy - v_world.xy;
 		float facing = dot(still.xy, toEye / max(length(toEye), 1.0));

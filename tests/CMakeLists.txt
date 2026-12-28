@@ -48,6 +48,7 @@ add_executable(mm6r_tests
     unit/assets/test_art_pack.cpp
     unit/assets/test_smacker_video.cpp
     unit/assets/test_texture_flow.cpp
+    unit/core/test_crash_report.cpp
     unit/core/test_image.cpp
     unit/core/test_log.cpp
     unit/core/test_mapped_file.cpp
@@ -55,6 +56,7 @@ add_executable(mm6r_tests
     unit/core/test_random.cpp
     unit/core/test_result.cpp
     unit/core/test_staged_work.cpp
+    unit/core/test_version.cpp
     unit/core/test_vfs.cpp
     unit/data/test_binary_reader.cpp
     unit/data/test_blv.cpp
@@ -178,6 +180,7 @@ add_executable(mm6r_tests
     unit/game/test_party.cpp
     unit/platform/test_events.cpp
     unit/render/test_draw_series.cpp
+    unit/render/test_graphics_api.cpp
     unit/render/test_camera.cpp
     unit/render/test_outdoor_background.cpp
     unit/render/test_sea_waves.cpp

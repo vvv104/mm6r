@@ -40,6 +40,45 @@ struct OwnFiles {
 gameFolder(const std::optional<std::filesystem::path>& argument,
            const std::optional<std::filesystem::path>& variable, const std::filesystem::path& programDir);
 
+// Whether files can be made in `dir`: a file is made there and removed.
+[[nodiscard]] bool canWriteInto(const std::filesystem::path& dir);
+
+// The user's own folder for programs' data that Windows lets write without
+// rights of an administrator (%LOCALAPPDATA%); empty elsewhere, or unknown.
+[[nodiscard]] std::filesystem::path localAppData();
+
+// The folder Windows gives a program with no manifest instead of `dir`
+// where it may not write (Program Files): VirtualStore of `localAppData`,
+// then the path of `dir` without its drive.
+[[nodiscard]] std::filesystem::path virtualStoreFor(const std::filesystem::path& dir,
+                                                    const std::filesystem::path& localAppData);
+
+// A folder whose files mm6r shares with the original (Saves, mm6.ini):
+// written where the original writes them. In a folder the player may not
+// write the original's writes go to VirtualStore and it reads each file
+// from there if there, else from the folder; mm6r does the same, its
+// manifest keeping Windows from doing it (ADR-0017).
+struct SharedFolder {
+    std::filesystem::path written;              // files are written here
+    std::optional<std::filesystem::path> under; // read when `written` lacks the file
+
+    // The file `name` to read: in `written` if there, else in `under` if
+    // there, else in `written`.
+    [[nodiscard]] std::filesystem::path read(const std::filesystem::path& name) const;
+    // The file `name` to write.
+    [[nodiscard]] std::filesystem::path write(const std::filesystem::path& name) const { return written / name; }
+};
+
+// `dir` itself when `writable`, else its VirtualStore over it.
+[[nodiscard]] SharedFolder sharedFolder(const std::filesystem::path& dir, bool writable,
+                                        const std::filesystem::path& localAppData);
+
+// Where mm6r writes its own files (the log, crash reports, the images it
+// makes): `preferred` when `writable`, else mm6r in `localAppData`; nowhere
+// else (an empty path: nothing written).
+[[nodiscard]] std::filesystem::path ownWrittenFolder(const std::filesystem::path& preferred, bool writable,
+                                                     const std::filesystem::path& localAppData);
+
 // The file of the player's settings: mm6.ini of the program's folder when
 // it holds the game (shipped, shared with the original), else mm6r.ini among
 // the files `own` writes: a build run on a game elsewhere leaves its folder

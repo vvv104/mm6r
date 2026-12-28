@@ -166,6 +166,11 @@
   "spot": {
     "noted": "The place is noted"
   },
+  "crash": {
+    "title": "mm6r has stopped",
+    "saved": "mm6r has stopped because of an error. A report was saved to:\n\n%s\n\nPlease attach it to an issue at https://github.com/vvv104/mm6r/issues",
+    "unsaved": "mm6r has stopped because of an error. The report could not be saved; here it is (Ctrl+C copies it), please attach it to an issue at https://github.com/vvv104/mm6r/issues\n\n%s"
+  },
   "ui": {
     "notSaved": "The game could not be saved",
     "notYet": "Not made yet",

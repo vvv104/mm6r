@@ -8,14 +8,37 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace mm6r::render {
+
+// The graphics APIs mm6r draws with.
+enum class GraphicsApi { Any, Direct3D12, Direct3D11, Vulkan, OpenGL, Metal };
+
+// The API of --renderer=<name>: d3d12, d3d11, vulkan, opengl, metal, or auto
+// (Any); nullopt for any other name.
+[[nodiscard]] std::optional<GraphicsApi> graphicsApiNamed(std::string_view name);
+
+// The APIs tried in turn for `wanted`: it alone, or for Any this platform's
+// from the best (Windows: Direct3D 12, Direct3D 11, Vulkan, OpenGL).
+[[nodiscard]] std::vector<GraphicsApi> graphicsApisToTry(GraphicsApi wanted);
+
+// The name of `api` as the log gives it.
+[[nodiscard]] std::string_view nameOf(GraphicsApi api);
+
+// The graphics cards of the system with their memory and driver, a line
+// each, for the log and crash reports (Windows; empty elsewhere).
+[[nodiscard]] std::vector<std::string> graphicsCards();
 
 // Owns the bgfx context for one window.
 class Renderer {
 public:
-    static core::Result<std::unique_ptr<Renderer>> create(const platform::Window& window);
+    // Tries the APIs of graphicsApisToTry(wanted) in turn, the log saying
+    // which does not start.
+    static core::Result<std::unique_ptr<Renderer>> create(const platform::Window& window,
+                                                         GraphicsApi wanted = GraphicsApi::Any);
     // One without a window that draws nothing (bgfx's Noop), for tests of
     // what needs a Renderer.
     static core::Result<std::unique_ptr<Renderer>> createWithoutWindow(IVec2 size);

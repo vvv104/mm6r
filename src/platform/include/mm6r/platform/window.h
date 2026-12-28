@@ -4,6 +4,7 @@
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -171,7 +172,7 @@ struct Event {
 std::optional<Event> pollEvent();
 
 // The directory of the program (requires a live Platform); empty if unknown.
-[[nodiscard]] std::string programDirectory();
+[[nodiscard]] std::filesystem::path programDirectory();
 
 // Native handles the renderer needs to create its swap chain.
 struct NativeWindow {

@@ -14,6 +14,7 @@
 #include "mm6r/audio/mixer.h"
 #include "mm6r/audio/sound_bank.h"
 #include "mm6r/core/log.h"
+#include "mm6r/core/version.h"
 #include "mm6r/data/ddm.h"
 #include "mm6r/data/dlv.h"
 #include "mm6r/data/exe_cursor.h"
@@ -25,9 +26,11 @@
 #include "mm6r/game/exploration.h"
 #include "mm6r/game/map_source.h"
 #include "mm6r/game/party.h"
+#include "mm6r/platform/crash.h"
 #include "mm6r/platform/window.h"
 #include "mm6r/render/renderer.h"
 #include "mm6r/rules/ruleset.h"
+#include "mm6r/ui/strings.h"
 
 #include <algorithm>
 #include <array>
@@ -71,6 +74,8 @@ struct Arguments {
     std::vector<rules::CharacterItem> give;       // items put into the party's bags (checks)
     bool god = false;                             // --god: the party takes no harm (checks)
     bool checkLog = false;                        // --check-log: what changed with no entry of the log, said
+    bool console = false;                         // --console: a console window of its own
+    render::GraphicsApi graphics = render::GraphicsApi::Any; // --renderer=<name>
     bool valid = true;
 };
 
@@ -123,6 +128,7 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kFramesOption = "--frames=";
     constexpr std::string_view kLearnOption = "--learn=";
     constexpr std::string_view kGiveOption = "--give=";
+    constexpr std::string_view kRendererOption = "--renderer=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -155,6 +161,12 @@ Arguments parseArguments(int argc, char** argv) {
             result.god = true;
         } else if (text == "--check-log") {
             result.checkLog = true;
+        } else if (text == "--console") {
+            result.console = true;
+        } else if (text.starts_with(kRendererOption)) {
+            const auto api = render::graphicsApiNamed(text.substr(kRendererOption.size()));
+            result.valid = result.valid && api.has_value();
+            result.graphics = api.value_or(render::GraphicsApi::Any);
         } else if (text.starts_with(kLearnOption)) {
             auto list = text.substr(kLearnOption.size());
             result.valid = result.valid && !list.empty();
@@ -259,13 +271,45 @@ std::optional<std::filesystem::path> dataPathVariable() {
 } // namespace
 
 int run(int argc, char** argv) {
+    const Arguments args = parseArguments(argc, argv);
+    // No console of its own (a double click shows the game alone): the
+    // terminal it was started from, or one of its own with --console; before
+    // the first line of the log, which takes the console as it finds it.
+    platform::attachConsole(args.console);
     const auto log = core::logger("app");
     const auto fail = [&log](const core::Error& error) {
         log->critical("{}: {}", error.message, error.context);
         return 1;
     };
-
-    const Arguments args = parseArguments(argc, argv);
+    // mm6r's own files written: beside the program, else in the user's
+    // folder of programs' data where Windows lets write without rights of
+    // an administrator; nowhere else (ADR-0017).
+    const auto programDir = platform::programDirectory();
+    const auto userData = localAppData();
+    const auto logDir = ownWrittenFolder(programDir, canWriteInto(programDir), userData);
+    std::error_code noFolder;
+    if (!logDir.empty()) {
+        std::filesystem::create_directories(logDir, noFolder);
+    }
+    const bool logged = !logDir.empty() && core::startLogFile(logDir / "mm6r.log", logDir / "mm6r.old.log");
+    log->info("mm6r {}", core::versionText());
+    log->info("system: {}", platform::systemText());
+    if (logged) {
+        log->info("log: {}", (logDir / "mm6r.log").generic_string());
+    } else {
+        log->warn("no log file: {} cannot be written", programDir.generic_string());
+    }
+    {
+        // The crash window's words (lang/), read now: a crash reads nothing.
+        const auto words = ui::Strings::load(ownFiles().lang / "en.json");
+        const auto word = [&words](std::string_view key) {
+            return words ? words.value().get(key) : std::format("[{}]", key);
+        };
+        platform::catchCrashes(logDir, {.title = word("crash.title"),
+                                        .saved = word("crash.saved"),
+                                        .unsaved = word("crash.unsaved")});
+    }
+    platform::setCrashNote("system", platform::systemText());
     // The game's folder: given, else MM6R_DATA_PATH's, else the program's own
     // as shipped into it (ADR-0017).
     const auto gameDir = gameFolder(args.gameDir, dataPathVariable(), platform::programDirectory());
@@ -273,7 +317,8 @@ int run(int argc, char** argv) {
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
                       "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] [--learn=<spells>] "
                       "[--give=<items>] "
-                      "[--god] <game dir> (or set "
+                      "[--god] [--renderer=d3d12|d3d11|vulkan|opengl|metal] [--console] "
+                      "<game dir> (or set "
                       "MM6R_DATA_PATH, or put mm6r.exe into the game's folder)");
         return 2;
     }
@@ -290,8 +335,16 @@ int run(int argc, char** argv) {
     // The target cursor of the player's MM6.exe (read from the exe: the one
     // it shows while a spell waits for what it is cast on); none, the cross.
     const auto target = exeCursor(*gameDir, "TARGET");
+    platform::setCrashNote("game", gameDir->generic_string());
+    // What mm6r writes of its own beside its files (the images made once,
+    // the notes of F6 and of slow frames), else in the user's folder.
+    const auto written = ownWrittenFolder(ownFiles().written, canWriteInto(ownFiles().written), userData);
+    if (written != ownFiles().written) {
+        log->info("{} cannot be written: mm6r's files go into {}", ownFiles().written.generic_string(),
+                  written.generic_string());
+    }
     // The images made once: among mm6r's own written files.
-    auto catalog = assets::AssetCatalog::open(*gameDir, ownFiles().written / "mm6r-ui");
+    auto catalog = assets::AssetCatalog::open(*gameDir, written / "mm6r-ui");
     if (!catalog) {
         return fail(catalog.error());
     }
@@ -355,16 +408,27 @@ int run(int argc, char** argv) {
     // A run with the options of checks writes nothing there.
     const bool options =
         !args.map.empty() || !args.press.empty() || !args.shot.empty() || args.at || args.ticks;
-    const auto iniPath = settingsFile(platform::programDirectory(), ownFiles());
+    // mm6.ini is the original's too: read and written where it does
+    // (VirtualStore where the game's folder may not be written; places.h).
+    const auto iniPlace = settingsFile(programDir, ownFiles());
+    const auto iniFolder = sharedFolder(iniPlace.parent_path(), canWriteInto(iniPlace.parent_path()), userData);
+    const auto iniName = iniPlace.filename();
+    const auto writeIni = [&](const IniFile& file) {
+        const auto path = iniFolder.write(iniName);
+        std::error_code ignored;
+        std::filesystem::create_directories(path.parent_path(), ignored);
+        if (std::ofstream out(path, std::ios::binary); out) {
+            out << file.text();
+        } else {
+            log->warn("{}: cannot be written", path.generic_string());
+        }
+    };
+    const auto iniPath = iniFolder.read(iniName);
     const auto shipped = IniFile::parse(readText(ownFiles().ui / "mm6r.ini"));
     auto iniFile = IniFile::parse(readText(iniPath));
     if (!options && !iniFile.hasSection(kSettingsSection)) {
         iniFile.append(readText(ownFiles().ui / "mm6r.ini"));
-        if (std::ofstream out(iniPath, std::ios::binary); out) {
-            out << iniFile.text();
-        } else {
-            log->warn("{}: cannot be written", iniPath.generic_string());
-        }
+        writeIni(iniFile);
     }
     Settings settings;
     if (auto read = readSettings(iniFile, shipped, iniPath.generic_string())) {
@@ -393,7 +457,9 @@ int run(int argc, char** argv) {
     }
     MusicPlayer music(mixer.get(), musicDir, rules.music);
     const DisplaySettings display = settings.display;
-    auto window = platform::Window::create({.title = "mm6r",
+    // The version in the window's title: on any screenshot of it.
+    const auto windowTitle = std::format("mm6r {}", core::versionText());
+    auto window = platform::Window::create({.title = windowTitle,
                                             .size = display.window,
                                             .inPixels = true,
                                             .fullscreen = display.fullscreen,
@@ -403,9 +469,17 @@ int run(int argc, char** argv) {
     }
     window.value()->startTextInput(); // names on the creation screen
     window.value()->setAspectLimits(kMinAspect, kMaxAspect);
-    auto renderer = render::Renderer::create(*window.value());
+    auto renderer = render::Renderer::create(*window.value(), args.graphics);
     if (!renderer) {
         return fail(renderer.error());
+    }
+    platform::setCrashNote("graphics", render::Renderer::backendName());
+    {
+        std::string cards;
+        for (const auto& card : render::graphicsCards()) {
+            cards += (cards.empty() ? "" : "; ") + card;
+        }
+        platform::setCrashNote("graphics cards", cards);
     }
     // The original's saves: Saves in the game's folder (any letter case).
     std::filesystem::path savesDir = *gameDir / "Saves";
@@ -418,6 +492,12 @@ int run(int argc, char** argv) {
         if (name == "saves") {
             savesDir = entry.path();
         }
+    }
+    // The saves are the original's too: where it writes them (places.h).
+    const auto saves = sharedFolder(savesDir, canWriteInto(*gameDir), userData);
+    if (saves.under) {
+        log->info("{} cannot be written: the saves go into {}, as the original's", gameDir->generic_string(),
+                  saves.written.generic_string());
     }
     // With the options of checks the game does not save itself.
     // The game with its rules: a party to make (a new game) or one to be given.
@@ -433,7 +513,7 @@ int run(int argc, char** argv) {
                 game.setSettings(settings);
                 game.setMusicFound(foundMusic.has_value());
                 game.setMusic(&music);
-                game.setSaves(savesDir, /*autosaves=*/!options);
+                game.setSaves(saves, /*autosaves=*/!options);
             }
             return made;
         };
@@ -513,7 +593,7 @@ int run(int argc, char** argv) {
     game.value()->setAimCursor(target.has_value());
     // F6 notes where the party is: a line of options to start there again,
     // added to mm6r-spot.txt beside the program (checks).
-    const auto spotFile = ownFiles().written / "mm6r-spot.txt";
+    const auto spotFile = written / "mm6r-spot.txt";
 
     auto last = std::chrono::steady_clock::now();
     const auto started = last;
@@ -524,6 +604,7 @@ int run(int argc, char** argv) {
     bool relativeMouse = false;
     bool fullscreen = display.fullscreen;
     bool aiming = false;
+    auto placeNoted = std::chrono::steady_clock::time_point{};
     // The window as it is when neither full screen nor maximized, kept for
     // the next start.
     DisplaySettings left = display;
@@ -532,7 +613,7 @@ int run(int argc, char** argv) {
     // seconds since the start, for finding what slows the game.
     FrameMeter meter;
     bool showFrameRate = false; // off at each start, F12 (Controls::frameRate)
-    const auto fpsFile = ownFiles().written / "mm6r-fps.txt";
+    const auto fpsFile = written / "mm6r-fps.txt";
     constexpr double kSlowRate = 30.0;
     using Clock = std::chrono::steady_clock;
     const auto seconds = [](Clock::time_point from, Clock::time_point to) {
@@ -645,6 +726,11 @@ int run(int argc, char** argv) {
             game.value()->setAimCursor(target.has_value());
             continue;
         }
+        // Where the party is, for a crash report: once a second.
+        if (const auto at = Clock::now(); at - placeNoted >= std::chrono::seconds(1)) {
+            platform::setCrashNote("place", game.value()->spotNow());
+            placeNoted = at;
+        }
         if (auto spot = game.value()->takeSpot()) {
             if (!args.party.empty()) {
                 *spot += std::format(" --party={}", args.party.generic_string());
@@ -666,17 +752,13 @@ int run(int argc, char** argv) {
         if (auto changed = game.value()->takeSettings()) {
             settings = std::move(*changed);
             if (!options) {
-                auto kept = IniFile::parse(readText(iniPath));
+                auto kept = IniFile::parse(readText(iniFolder.read(iniName)));
                 if (!kept.hasSection(kSettingsSection)) {
                     kept.append(readText(ownFiles().ui / "mm6r.ini"));
                 }
                 settings.display = left;
                 putSettings(kept, settings);
-                if (std::ofstream out(iniPath, std::ios::binary); out) {
-                    out << kept.text();
-                } else {
-                    log->warn("{}: cannot be written", iniPath.generic_string());
-                }
+                writeIni(kept);
             }
         }
         game.value()->followLock(platform::Window::capsLock());
@@ -741,16 +823,12 @@ int run(int argc, char** argv) {
     if (options) {
         return 0;
     }
-    auto now = IniFile::parse(readText(iniPath));
+    auto now = IniFile::parse(readText(iniFolder.read(iniName)));
     if (!now.hasSection(kSettingsSection)) {
         now.append(readText(ownFiles().ui / "mm6r.ini"));
     }
     putDisplay(now, left);
-    if (std::ofstream out(iniPath, std::ios::binary); out) {
-        out << now.text();
-    } else {
-        log->warn("{}: cannot be written", iniPath.generic_string());
-    }
+    writeIni(now);
     return 0;
 }
 

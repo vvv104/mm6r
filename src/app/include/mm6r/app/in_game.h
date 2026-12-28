@@ -282,6 +282,9 @@ public:
     // that start the game where the party is now, at this time
     // ("--map=<file> --at=x,y,z,yaw --ticks=<n>"), else nullopt.
     [[nodiscard]] std::optional<std::string> takeSpot() { return std::exchange(m_spot, std::nullopt); }
+    // The options of where the party is now, as takeSpot gives them (the
+    // crash report's place).
+    [[nodiscard]] std::string spotNow() const;
 
     // Since the last call, whether the menu's Quit or its New Game was
     // clicked the second time (the exe's).
@@ -312,7 +315,7 @@ public:
     // Where the original keeps its saves, which the Load and Save windows
     // list; with `autosaves` the game saves itself there too as the party
     // leaves a map (AutoSave.MM6, as the original).
-    void setSaves(std::filesystem::path dir, bool autosaves);
+    void setSaves(SharedFolder saves, bool autosaves);
     // Writes the saves still waiting for their picture, without it: before
     // the game ends.
     void finishSaves();
@@ -764,7 +767,7 @@ private:
     // The Load window (read from the exe), over the title or the game.
     std::unique_ptr<LoadWindow> m_loadWindow;
     bool m_loadOpen = false;
-    std::filesystem::path m_saves;
+    SharedFolder m_saves;
     void openLoad(bool overTitle);
     void openSave();
     void saveTo(); // the slot picked in the Save window
