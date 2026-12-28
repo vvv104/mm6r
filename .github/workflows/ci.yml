@@ -147,7 +147,8 @@ jobs:
         run: ctest --preset ci
       # The tested Windows program is kept under the key of the code, so that
       # the release of a tag on the same code packs it instead of building and
-      # testing it again (release.yml; docs/en/release.md).
+      # testing it again (release.yml; docs/en/release.md); its PDB with it,
+      # which the release keeps apart from what players get.
       - name: Key of the code
         id: key
         if: env.FULL == 'true' && runner.os == 'Windows'
@@ -158,7 +159,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mm6r-windows-${{ steps.key.outputs.key }}
-          path: build/ci/apps/mm6r/mm6r.exe
+          path: |
+            build/ci/apps/mm6r/mm6r.exe
+            build/ci/apps/mm6r/mm6r.pdb
           if-no-files-found: error
           retention-days: 90
       # clang-tidy is not run here: it is run by hand before a pull request

@@ -11,6 +11,13 @@ option(MM6R_BUILD_TESTS "Build unit tests" ON)
 option(MM6R_BUILD_TOOLS "Build developer tools (mm6tool, mm6viewer, the Total Commander plugin)" ON)
 option(MM6R_DEVELOPER_OPTIONS "The developer's own options of mm6r (--card), not in what players get" OFF)
 
+# MSVC's debug information: a PDB for Debug, and for Release too, in the
+# objects (/Z7, which a compiler cache keeps) for the linker to gather into
+# the program's PDB (apps/mm6r), to read the offsets of a crash report
+# (ADR-0019). Set before any target, for all of them.
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
+    "$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>$<$<CONFIG:Release>:Embedded>")
+
 # Engine modules; also defines the mm6r::options target with the language
 # standard and warning flags that every target links.
 add_subdirectory(src)

@@ -29,8 +29,9 @@ A tag is never placed on a red or unverified commit. If the tag build fails, the
 
 - [ ] Tag `vX.Y.Z` on a `main` commit that passed the CI gates; pushing the tag — only with the owner's permission.
 - [ ] The tag-triggered release workflow (`.github/workflows/release.yml`) builds nothing and tests nothing again: it takes the `mm6r.exe` that CI built on GitHub's runner for the tag's code and kept (the key of the code, `scripts/code_key.py`, the same for a commit that changed only the changelog or the documents), from a run that passed on every platform, and packs the Windows zip: `scripts/package.py` (ADR-0017: `mm6r.exe` and the MSVC runtime, `mm6r\` with `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`), never on a developer's machine, whose paths the libraries' file names would carry into the program. No such run (code that did not go through CI) — no release: the code goes through a PR first. Linux (AppImage) and macOS (dmg) packages come in M14.
-- [ ] Package check, in the workflow: `scripts/check_package.py`: no original data (LOD/Smacker signatures, known names) and no path of a home directory but the runner's.
+- [ ] Package check, in the workflow: `scripts/check_package.py`: no original data (LOD/Smacker signatures, known names), no debug symbols (`.pdb`) and no path of a home directory but the runner's.
 - [ ] The workflow creates the GitHub Release from the tag: the description is the version's section of `CHANGELOG.md`, the zip and `SHA256SUMS` attached.
+- [ ] The workflow keeps the program's PDB, which CI kept with it, in a draft release `symbols-vX.Y.Z` with that `mm6r.exe`: only those who may write to the repository see a draft, it never expires, and it reads the offsets of the version's crash reports (ADR-0019). It is never published (publishing would create the tag `symbols-…`). The program holds only the PDB's name, no path of the build machine (`/PDBALTPATH`).
 - [ ] The zip from the release page unpacked into a copy of the game's folder and started.
 
 ## Post-publication check

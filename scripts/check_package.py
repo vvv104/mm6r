@@ -3,6 +3,7 @@
 
 Fails when a file in the zip
   * is original game data: known extension, or LOD / Smacker signature;
+  * is a program's debug symbols (.pdb), which are kept apart from players;
   * holds a path of a developer's home directory (the build machine's own
     are GitHub's runners, whose user is "runneradmin" or "runner").
 
@@ -24,6 +25,8 @@ def check_entry(name: str, data: bytes) -> list[str]:
     problems: list[str] = []
     if PurePosixPath(name).suffix.lower() in FORBIDDEN_EXTENSIONS:
         problems.append(f"{name}: original game file extension")
+    if PurePosixPath(name).suffix.lower() == ".pdb":
+        problems.append(f"{name}: debug symbols, not for players")
     for signature, kind in FORBIDDEN_SIGNATURES.items():
         if data.startswith(signature):
             problems.append(f"{name}: {kind} signature")

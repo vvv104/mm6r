@@ -23,4 +23,4 @@ The first crash reports of the beta came as photos of the console: a player's ga
 - A player sends one file; the version in it says which build, without asking.
 - Started from PowerShell, a program of windows does not hold the prompt: checks that run mm6r wait for it with `Start-Process -Wait`.
 - Linux and macOS write the same report from the signals; their stack is module+offset by `dladdr`. A stack overflow on Windows may leave no report (the handler has no stack left).
-- The PDB of a release is kept by CI to read the offsets of its reports.
+- The PDB of a release (MSVC's Release with `/Z7` and `/DEBUG`, only its name in the program) is kept by CI with the program and put by the release into a draft `symbols-<tag>` that players do not see, to read the offsets of its reports (`release.md`).
