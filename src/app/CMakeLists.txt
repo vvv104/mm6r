@@ -54,3 +54,9 @@ target_link_libraries(mm6r_app PRIVATE nlohmann_json::nlohmann_json)
 if(MSVC)
     set_source_files_properties(in_game.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
 endif()
+
+# The developer's own options (--card): local builds, not CI's that players
+# get (CMakePresets.json).
+if(MM6R_DEVELOPER_OPTIONS)
+    target_compile_definitions(mm6r_app PRIVATE MM6R_DEVELOPER_OPTIONS)
+endif()

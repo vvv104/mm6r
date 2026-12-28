@@ -1,5 +1,6 @@
 #include "mm6r/render/renderer.h"
 
+#include <charconv>
 #include <format>
 
 #if defined(_WIN32)
@@ -107,6 +108,15 @@ std::vector<GraphicsCard> graphicsCards() {
     factory->Release();
 #endif
     return cards;
+}
+
+std::optional<GraphicsCard> cardNumbered(std::string_view text, const std::vector<GraphicsCard>& cards) {
+    std::size_t number = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+    if (error != std::errc{} || end != text.data() + text.size() || number == 0 || number > cards.size()) {
+        return std::nullopt;
+    }
+    return cards[number - 1];
 }
 
 std::string describe(const GraphicsCard& card) {

@@ -19,7 +19,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "MM6R_BUILD_TESTS": "ON",
-        "MM6R_BUILD_TOOLS": "ON"
+        "MM6R_BUILD_TOOLS": "ON",
+        "MM6R_DEVELOPER_OPTIONS": "ON"
       }
     },
     {
@@ -29,7 +30,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "MM6R_BUILD_TESTS": "OFF",
-        "MM6R_BUILD_TOOLS": "ON"
+        "MM6R_BUILD_TOOLS": "ON",
+        "MM6R_DEVELOPER_OPTIONS": "ON"
       }
     },
     {

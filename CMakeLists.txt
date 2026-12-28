@@ -9,6 +9,7 @@ list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
 option(MM6R_BUILD_TESTS "Build unit tests" ON)
 option(MM6R_BUILD_TOOLS "Build developer tools (mm6tool, mm6viewer, the Total Commander plugin)" ON)
+option(MM6R_DEVELOPER_OPTIONS "The developer's own options of mm6r (--card), not in what players get" OFF)
 
 # Engine modules; also defines the mm6r::options target with the language
 # standard and warning flags that every target links.

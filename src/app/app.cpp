@@ -76,6 +76,7 @@ struct Arguments {
     bool checkLog = false;                        // --check-log: what changed with no entry of the log, said
     bool console = false;                         // --console: a console window of its own
     render::GraphicsApi graphics = render::GraphicsApi::Any; // --renderer=<name>
+    std::string card; // --card=N: the N-th graphics card of the log's list (local builds only)
     bool valid = true;
 };
 
@@ -129,6 +130,9 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kLearnOption = "--learn=";
     constexpr std::string_view kGiveOption = "--give=";
     constexpr std::string_view kRendererOption = "--renderer=";
+#if defined(MM6R_DEVELOPER_OPTIONS)
+    constexpr std::string_view kCardOption = "--card=";
+#endif
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
@@ -167,6 +171,11 @@ Arguments parseArguments(int argc, char** argv) {
             const auto api = render::graphicsApiNamed(text.substr(kRendererOption.size()));
             result.valid = result.valid && api.has_value();
             result.graphics = api.value_or(render::GraphicsApi::Any);
+#if defined(MM6R_DEVELOPER_OPTIONS)
+        } else if (text.starts_with(kCardOption)) {
+            result.card = text.substr(kCardOption.size());
+            result.valid = result.valid && !result.card.empty();
+#endif
         } else if (text.starts_with(kLearnOption)) {
             auto list = text.substr(kLearnOption.size());
             result.valid = result.valid && !list.empty();
@@ -463,7 +472,16 @@ int play(const Arguments& args) {
     }
     window.value()->startTextInput(); // names on the creation screen
     window.value()->setAspectLimits(kMinAspect, kMaxAspect);
-    auto renderer = render::Renderer::create(*window.value(), args.graphics);
+    std::optional<render::GraphicsCard> card;
+    if (!args.card.empty()) {
+        card = render::cardNumbered(args.card, render::graphicsCards());
+        if (!card) {
+            log->critical("--card={}: no such graphics card in the list above", args.card);
+            return 2;
+        }
+        log->info("graphics: card {} asked, {}", args.card, card->name);
+    }
+    auto renderer = render::Renderer::create(*window.value(), args.graphics, card);
     if (!renderer) {
         return fail(renderer.error());
     }
@@ -471,8 +489,8 @@ int play(const Arguments& args) {
                            std::format("{}, {}", render::Renderer::backendName(), render::Renderer::cardName()));
     {
         std::string cards;
-        for (const auto& card : render::graphicsCards()) {
-            cards += (cards.empty() ? "" : "; ") + render::describe(card);
+        for (const auto& listed : render::graphicsCards()) {
+            cards += (cards.empty() ? "" : "; ") + render::describe(listed);
         }
         platform::setCrashNote("graphics cards", cards);
     }

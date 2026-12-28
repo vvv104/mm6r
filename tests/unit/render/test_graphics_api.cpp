@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 using mm6r::render::cardInUse;
+using mm6r::render::cardNumbered;
 using mm6r::render::describe;
 using mm6r::render::GraphicsApi;
 using mm6r::render::GraphicsCard;
@@ -68,4 +69,19 @@ TEST_CASE("graphics API: the one bgfx started, when it went down its own list, a
     CHECK_FALSE(startedAmong(windows, 0, GraphicsApi::Metal).has_value());
     // --renderer=opengl: OpenGL alone.
     CHECK_FALSE(startedAmong({GraphicsApi::OpenGL}, 0, GraphicsApi::Direct3D11).has_value());
+}
+
+TEST_CASE("graphics card: the one of --card=N, by its number in the log's list from 1") {
+    const std::vector<GraphicsCard> cards{
+        {.name = "Card A", .vendor = 0x10de, .device = 0x2c19, .memoryMb = 1, .driver = ""},
+        {.name = "Card B", .vendor = 0x1002, .device = 0x13c0, .memoryMb = 1, .driver = ""},
+    };
+    REQUIRE(cardNumbered("2", cards).has_value());
+    CHECK(cardNumbered("2", cards)->name == "Card B");
+    CHECK(cardNumbered("1", cards)->device == 0x2c19);
+    CHECK_FALSE(cardNumbered("0", cards).has_value());
+    CHECK_FALSE(cardNumbered("3", cards).has_value());
+    CHECK_FALSE(cardNumbered("1x", cards).has_value());
+    CHECK_FALSE(cardNumbered("", cards).has_value());
+    CHECK_FALSE(cardNumbered("1", {}).has_value());
 }

@@ -210,9 +210,14 @@ GraphicsApi apiOf(bgfx::RendererType::Enum type) {
     }
 }
 
-bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& native, IVec2 size) {
+bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& native, IVec2 size,
+              const std::optional<GraphicsCard>& card) {
     bgfx::Init init;
     init.type = backend;
+    if (card) {
+        init.vendorId = card->vendor;
+        init.deviceId = card->device;
+    }
     init.platformData.nwh = native.window;
     init.platformData.ndt = native.display;
     init.platformData.type = native.kind == platform::NativeWindow::Kind::Wayland
@@ -235,19 +240,20 @@ bool sceneFromBottom() {
     return bgfx::getCaps()->originBottomLeft;
 }
 
-Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& window, GraphicsApi wanted) {
+Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& window, GraphicsApi wanted,
+                                                   const std::optional<GraphicsCard>& card) {
     auto native = window.nativeWindow();
     if (!native) {
         return native.error();
     }
     const IVec2 size = window.pixelSize();
     const auto log = core::logger("render");
-    for (const auto& card : graphicsCards()) {
-        log->info("graphics card: {}", describe(card));
+    for (const auto& listed : graphicsCards()) {
+        log->info("graphics card: {}", describe(listed));
     }
     const auto apis = graphicsApisToTry(wanted);
     for (std::size_t i = 0; i < apis.size(); ++i) {
-        if (!initBgfx(bgfxType(apis[i]), native.value(), size)) {
+        if (!initBgfx(bgfxType(apis[i]), native.value(), size, card)) {
             log->warn("graphics: {} does not start", nameOf(apis[i]));
             continue;
         }
@@ -265,13 +271,16 @@ Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& windo
         for (std::size_t skipped = i; skipped < *started; ++skipped) {
             log->warn("graphics: {} does not start", nameOf(apis[skipped]));
         }
+        if (card && took == GraphicsApi::OpenGL) {
+            log->warn("graphics: under OpenGL the driver chooses the card, not --card");
+        }
         return prepared(size);
     }
     return makeError("no graphics API starts", std::string(nameOf(wanted)));
 }
 
 Result<std::unique_ptr<Renderer>> Renderer::createWithoutWindow(IVec2 size) {
-    if (!initBgfx(bgfx::RendererType::Noop, {}, size)) {
+    if (!initBgfx(bgfx::RendererType::Noop, {}, size, std::nullopt)) {
         return makeError("bgfx::init failed");
     }
     return prepared(size);
