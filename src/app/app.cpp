@@ -59,7 +59,8 @@ namespace {
 
 constexpr u32 kClearColor = 0x1a2433ff;
 
-// The command line: mm6r [--map=<file>] [--party=<save.mm6>] [<game dir>].
+// The command line: mm6r [--renderer=<api>] [<game dir>], and in local
+// builds the developer's own options (developerOption).
 struct Arguments {
     std::optional<std::filesystem::path> gameDir; // else MM6R_DATA_PATH
     std::string map;                              // a new game starts there instead (testing)
@@ -80,6 +81,7 @@ struct Arguments {
     bool valid = true;
 };
 
+#if defined(MM6R_DEVELOPER_OPTIONS)
 // The presses of --press=<keys>: names of platform::keyNamed or MouseLeft,
 // MouseRight, separated by commas; each a key or a button pressed down.
 std::optional<std::vector<platform::Event>> parseKeys(std::string_view text) {
@@ -119,7 +121,9 @@ std::optional<std::array<int, 4>> parsePlace(std::string_view text) {
     return values;
 }
 
-Arguments parseArguments(int argc, char** argv) {
+// The developer's own options (MM6R_DEVELOPER_OPTIONS: local builds, not
+// what players get), taken into `result`; false for any other text.
+bool developerOption(std::string_view text, Arguments& result) {
     constexpr std::string_view kMapOption = "--map=";
     constexpr std::string_view kPartyOption = "--party=";
     constexpr std::string_view kPressOption = "--press=";
@@ -129,93 +133,102 @@ Arguments parseArguments(int argc, char** argv) {
     constexpr std::string_view kFramesOption = "--frames=";
     constexpr std::string_view kLearnOption = "--learn=";
     constexpr std::string_view kGiveOption = "--give=";
-    constexpr std::string_view kRendererOption = "--renderer=";
-#if defined(MM6R_DEVELOPER_OPTIONS)
     constexpr std::string_view kCardOption = "--card=";
+    if (text.starts_with(kMapOption)) {
+        result.map = text.substr(kMapOption.size());
+    } else if (text.starts_with(kPartyOption)) {
+        result.party = std::filesystem::path(text.substr(kPartyOption.size()));
+    } else if (text.starts_with(kPressOption)) {
+        auto keys = parseKeys(text.substr(kPressOption.size()));
+        result.valid = result.valid && keys.has_value();
+        result.press = keys.value_or(std::vector<platform::Event>{});
+    } else if (text.starts_with(kShotOption)) {
+        result.shot = std::filesystem::path(text.substr(kShotOption.size()));
+    } else if (text.starts_with(kAtOption)) {
+        result.at = parsePlace(text.substr(kAtOption.size()));
+        result.valid = result.valid && result.at.has_value();
+    } else if (text.starts_with(kTicksOption)) {
+        const auto digits = text.substr(kTicksOption.size());
+        std::uint64_t ticks = 0;
+        const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), ticks);
+        result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size();
+        result.ticks = ticks;
+    } else if (text.starts_with(kFramesOption)) {
+        const auto digits = text.substr(kFramesOption.size());
+        const auto [end, error] =
+            std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
+        result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
+                       result.frames > 0;
+    } else if (text == "--god") {
+        result.god = true;
+    } else if (text == "--check-log") {
+        result.checkLog = true;
+    } else if (text == "--console") {
+        result.console = true;
+    } else if (text.starts_with(kCardOption)) {
+        result.card = text.substr(kCardOption.size());
+        result.valid = result.valid && !result.card.empty();
+    } else if (text.starts_with(kLearnOption)) {
+        auto list = text.substr(kLearnOption.size());
+        result.valid = result.valid && !list.empty();
+        if (list == "all") {
+            result.learnAll = true;
+            list = {};
+        }
+        while (!list.empty()) {
+            const auto comma = list.find(',');
+            const auto part = list.substr(0, comma);
+            int spell = 0;
+            const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), spell);
+            result.valid = result.valid && error == std::errc{} && end == part.data() + part.size();
+            result.learn.push_back(spell);
+            list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
+        }
+    } else if (text.starts_with(kGiveOption)) {
+        // Item numbers, each identified and whole unless followed by u
+        // (not identified) or b (broken).
+        auto list = text.substr(kGiveOption.size());
+        result.valid = result.valid && !list.empty();
+        while (!list.empty()) {
+            const auto comma = list.find(',');
+            const auto part = list.substr(0, comma);
+            rules::CharacterItem item{.flags = rules::kIdentified};
+            const auto [end, error] =
+                std::from_chars(part.data(), part.data() + part.size(), item.number);
+            result.valid = result.valid && error == std::errc{} && item.number > 0;
+            for (const char mark : part.substr(static_cast<std::size_t>(end - part.data()))) {
+                if (mark == 'u') {
+                    item.flags &= ~rules::kIdentified;
+                } else if (mark == 'b') {
+                    item.flags |= rules::kBroken;
+                } else {
+                    result.valid = false;
+                }
+            }
+            result.give.push_back(item);
+            list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
 #endif
+
+Arguments parseArguments(int argc, char** argv) {
+    constexpr std::string_view kRendererOption = "--renderer=";
     Arguments result;
     for (const char* arg : std::span<char*>(argv, static_cast<std::size_t>(argc)).subspan(1)) {
         const std::string_view text(arg);
-        if (text.starts_with(kMapOption)) {
-            result.map = text.substr(kMapOption.size());
-        } else if (text.starts_with(kPartyOption)) {
-            result.party = std::filesystem::path(text.substr(kPartyOption.size()));
-        } else if (text.starts_with(kPressOption)) {
-            auto keys = parseKeys(text.substr(kPressOption.size()));
-            result.valid = result.valid && keys.has_value();
-            result.press = keys.value_or(std::vector<platform::Event>{});
-        } else if (text.starts_with(kShotOption)) {
-            result.shot = std::filesystem::path(text.substr(kShotOption.size()));
-        } else if (text.starts_with(kAtOption)) {
-            result.at = parsePlace(text.substr(kAtOption.size()));
-            result.valid = result.valid && result.at.has_value();
-        } else if (text.starts_with(kTicksOption)) {
-            const auto digits = text.substr(kTicksOption.size());
-            std::uint64_t ticks = 0;
-            const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), ticks);
-            result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size();
-            result.ticks = ticks;
-        } else if (text.starts_with(kFramesOption)) {
-            const auto digits = text.substr(kFramesOption.size());
-            const auto [end, error] =
-                std::from_chars(digits.data(), digits.data() + digits.size(), result.frames);
-            result.valid = result.valid && error == std::errc{} && end == digits.data() + digits.size() &&
-                           result.frames > 0;
-        } else if (text == "--god") {
-            result.god = true;
-        } else if (text == "--check-log") {
-            result.checkLog = true;
-        } else if (text == "--console") {
-            result.console = true;
-        } else if (text.starts_with(kRendererOption)) {
+#if defined(MM6R_DEVELOPER_OPTIONS)
+        if (developerOption(text, result)) {
+            continue;
+        }
+#endif
+        if (text.starts_with(kRendererOption)) {
             const auto api = render::graphicsApiNamed(text.substr(kRendererOption.size()));
             result.valid = result.valid && api.has_value();
             result.graphics = api.value_or(render::GraphicsApi::Any);
-#if defined(MM6R_DEVELOPER_OPTIONS)
-        } else if (text.starts_with(kCardOption)) {
-            result.card = text.substr(kCardOption.size());
-            result.valid = result.valid && !result.card.empty();
-#endif
-        } else if (text.starts_with(kLearnOption)) {
-            auto list = text.substr(kLearnOption.size());
-            result.valid = result.valid && !list.empty();
-            if (list == "all") {
-                result.learnAll = true;
-                list = {};
-            }
-            while (!list.empty()) {
-                const auto comma = list.find(',');
-                const auto part = list.substr(0, comma);
-                int spell = 0;
-                const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), spell);
-                result.valid = result.valid && error == std::errc{} && end == part.data() + part.size();
-                result.learn.push_back(spell);
-                list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
-            }
-        } else if (text.starts_with(kGiveOption)) {
-            // Item numbers, each identified and whole unless followed by u
-            // (not identified) or b (broken).
-            auto list = text.substr(kGiveOption.size());
-            result.valid = result.valid && !list.empty();
-            while (!list.empty()) {
-                const auto comma = list.find(',');
-                const auto part = list.substr(0, comma);
-                rules::CharacterItem item{.flags = rules::kIdentified};
-                const auto [end, error] =
-                    std::from_chars(part.data(), part.data() + part.size(), item.number);
-                result.valid = result.valid && error == std::errc{} && item.number > 0;
-                for (const char mark : part.substr(static_cast<std::size_t>(end - part.data()))) {
-                    if (mark == 'u') {
-                        item.flags &= ~rules::kIdentified;
-                    } else if (mark == 'b') {
-                        item.flags |= rules::kBroken;
-                    } else {
-                        result.valid = false;
-                    }
-                }
-                result.give.push_back(item);
-                list = comma == std::string_view::npos ? std::string_view() : list.substr(comma + 1);
-            }
         } else if (!result.gameDir && !text.starts_with("-")) {
             result.gameDir = std::filesystem::path(text);
         } else {
@@ -317,12 +330,16 @@ int play(const Arguments& args) {
     // as shipped into it (ADR-0017).
     const auto gameDir = gameFolder(args.gameDir, dataPathVariable(), platform::programDirectory());
     if (!args.valid || !gameDir) {
+#if defined(MM6R_DEVELOPER_OPTIONS)
         log->critical("usage: mm6r [--map=<file.odm|file.blv>] [--party=<save.mm6>] [--press=<keys>] "
                       "[--shot=<file.png>] [--frames=<n>] [--at=x,y,z,yaw] [--ticks=<n>] [--learn=<spells>] "
-                      "[--give=<items>] "
-                      "[--god] [--renderer=d3d12|d3d11|vulkan|opengl|metal] [--console] "
-                      "<game dir> (or set "
+                      "[--give=<items>] [--god] [--check-log] [--card=<n>] [--console] "
+                      "[--renderer=d3d12|d3d11|vulkan|opengl|metal] <game dir> (or set "
                       "MM6R_DATA_PATH, or put mm6r.exe into the game's folder)");
+#else
+        log->critical("usage: mm6r [--renderer=d3d12|d3d11|vulkan|opengl|metal] [<game dir>] (or put mm6r.exe "
+                      "into the game's folder)");
+#endif
         return 2;
     }
     // mm6r's own files: the folder mm6r beside the program, else the source tree's.
