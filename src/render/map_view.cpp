@@ -696,6 +696,10 @@ void MapViewLoad::lightFires() {
              .across = seat.x - (width / 2.0f),
              .pileDepth = kind.bottom ? *kind.bottom - seat.top + sink : 0.0f,
              .pileWidth = kind.spread.value_or(0.0f),
+             .mouth = kind.mouth.value_or(0.0f),
+             .pace = kind.pace.value_or(1.0f),
+             .free = kind.free,
+             .roots = kind.free ? kind.lift.value_or(0.0f) : 0.0f,
              .light = kind.light.value_or(0.0f),
              .rag = kind.rag});
     }

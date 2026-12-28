@@ -7,7 +7,7 @@
     {"group": "scon100", "burns": "flame", "top": 68, "lift": 3, "width": 10, "x": 34, "light": 640},
     {"group": "scon200", "burns": "flame", "top": 68, "lift": 3, "width": 10, "x": 26, "light": 640},
     {"group": "flamb00", "burns": "flame", "top": 43, "lift": 3, "width": 22, "x": 29, "light": 800},
-    {"group": "brnrock0", "burns": "flame", "top": 74, "width": 22, "x": 60, "light": 640}
+    {"group": "brnrock0", "burns": "flame", "top": 74, "width": 22, "x": 60, "mouth": 34, "lift": 8, "pace": 1.8, "free": true, "light": 640}
   ],
   "objects": [
     {"object": 1050, "light": 900, "strength": 1.3, "ball": true},

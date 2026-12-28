@@ -99,6 +99,17 @@ struct FireKind {
     // How many rows over its seat our flame starts (a bowl's rim it would
     // cover otherwise), the pictures untouched.
     std::optional<float> lift;
+    // How wide the flame is where it leaves its seat, in pixels, gathering
+    // soon above into its body (a burning rock's flame along the rock's top);
+    // none, as wide as its seat's opening.
+    std::optional<float> mouth;
+    // How fast it burns, its own time × this (over 0); none, 1.
+    std::optional<float> pace;
+    // A free flame (the burning rock's, the user's design): no outline of a
+    // cone; its height flickering, its tongues tearing off, rising from
+    // roots of their own heights, darkening into soot as they go up
+    // (shaders/fire); otherwise a cone narrowing and thinning from its foot.
+    bool free = false;
     // How far its light reaches, in map units (fire_light.h); none, no light.
     std::optional<float> light;
 };
@@ -108,8 +119,8 @@ struct FireKind {
 //              {"group": "cmpfyr00", "burns": "flame", "top": 56, "width": 22, "x": 50,
 //               "bottom": 104, "spread": 56, "notch": 8, "stick": 4, "light": 1100}]}
 // `burns` "rag" or "flame"; `width`, `x`, `bottom`, `spread`, `notch`,
-// `stick`, `ceiling` and `lift` only with `top`, `bottom` and `spread` together,
-// `notch` and `stick` too, `ceiling` above `top`; `light` with any. `source` names the text in errors.
+// `stick`, `ceiling`, `lift` and `mouth` only with `top`, `bottom` and `spread` together,
+// `notch` and `stick` too, `ceiling` above `top`; `light`, `pace` (over 0) and `free` (true or false) with any. `source` names the text in errors.
 [[nodiscard]] core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text,
                                                                  std::string_view source);
 

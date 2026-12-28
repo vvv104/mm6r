@@ -306,6 +306,12 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
             return core::makeError("\"rag\" or \"flame\"", where("burns"));
         }
         kind.rag = burns == "rag";
+        if (entry.contains("free")) {
+            if (!entry.at("free").is_boolean()) {
+                return core::makeError("true or false", where("free"));
+            }
+            kind.free = entry.at("free").get<bool>();
+        }
         const auto number = [&](std::string_view field) -> core::Result<std::optional<float>> {
             const std::string key(field);
             if (!entry.contains(key)) {
@@ -321,7 +327,7 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
               std::pair{"bottom", &kind.bottom}, std::pair{"spread", &kind.spread},
               std::pair{"notch", &kind.notch}, std::pair{"light", &kind.light},
               std::pair{"stick", &kind.stick}, std::pair{"ceiling", &kind.ceiling},
-              std::pair{"lift", &kind.lift}}) {
+              std::pair{"lift", &kind.lift}, std::pair{"mouth", &kind.mouth}, std::pair{"pace", &kind.pace}}) {
             auto value = number(field);
             if (!value) {
                 return core::Result<std::vector<FireKind>>(value.error());
@@ -333,8 +339,12 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
                                    where("notch"));
         }
         if (!kind.top &&
-            (kind.width || kind.x || kind.bottom || kind.spread || kind.notch || kind.ceiling || kind.lift)) {
+            (kind.width || kind.x || kind.bottom || kind.spread || kind.notch || kind.ceiling || kind.lift ||
+             kind.mouth)) {
             return core::makeError("a seat's width, middle and pile go with its top", where("top"));
+        }
+        if (kind.pace && *kind.pace <= 0.0f) {
+            return core::makeError("a pace over 0", where("pace"));
         }
         if (kind.bottom.has_value() != kind.spread.has_value() ||
             (kind.bottom && *kind.bottom <= *kind.top)) {

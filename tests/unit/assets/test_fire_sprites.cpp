@@ -184,6 +184,29 @@ TEST_CASE("parseFireKinds reads the kinds of fire, their seats where given") {
     CHECK_FALSE(
         mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "flame", "lift": 3}]})", "f")
             .ok());
+    // A flame wider where it leaves its seat (along a burning rock's top),
+    // with its top; and one burning faster, on any.
+    const auto rock = mm6r::assets::parseFireKinds(
+        R"({"fires": [{"group": "a", "burns": "flame", "top": 50, "mouth": 34, "pace": 1.8, "free": true},
+                      {"group": "b", "burns": "rag", "pace": 0.5}]})",
+        "f");
+    REQUIRE(rock.ok());
+    // A free flame, not a cone; none, a cone.
+    CHECK(rock.value()[0].free);
+    CHECK_FALSE(rock.value()[1].free);
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "top": 50, "free": 1}]})", "f")
+                    .ok());
+    CHECK(rock.value()[0].mouth == 34.0f);
+    CHECK(rock.value()[0].pace == 1.8f);
+    CHECK(rock.value()[1].pace == 0.5f);
+    CHECK_FALSE(rock.value()[1].mouth.has_value());
+    CHECK_FALSE(bowl.value()[0].pace.has_value());
+    CHECK_FALSE(
+        mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "flame", "mouth": 34}]})", "f")
+            .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "rag", "pace": 0}]})", "f").ok());
     CHECK_FALSE(mm6r::assets::parseFireKinds(
                     R"({"fires": [{"group": "a", "burns": "flame", "top": 50, "ceiling": 50}]})", "f")
                     .ok());

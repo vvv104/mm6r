@@ -57,20 +57,29 @@ struct StillPool {
 // nearest `eye` of those in a sector seen (`seen`, by sector) lying below
 // it; none if none.
 // A drop fallen into a pool: where (x, y), how long ago (seconds) and how
-// strong its rings are (1: a drop's).
+// strong its rings are (1: a drop's); `stirred` for rings stirred by a thing
+// flying by, not a drop.
 struct StillDrop {
     Vec2 place{0.0f};
     float age = 0.0f;
     float strength = 1.0f;
+    bool stirred = false;
 };
 
 // How long a drop's rings are seen (seconds).
 inline constexpr float kDropLife = 4.5f;
 // The water stirred by a thing flying over or by it (a fireball): from as
 // high above a pool and as far from it across, for as long (seconds).
-inline constexpr float kWakeHeight = 320.0f;
+inline constexpr float kWakeHeight = 400.0f;
+// How strong its rings are just over the water, as against a drop's 1 (the
+// user saw none at 1 and 320).
+inline constexpr float kWakeStrength = 2.5f;
 inline constexpr float kWakeReach = 160.0f;
 inline constexpr float kWakeLife = 2.0f;
+// How much older than its mark a wake's rings are taken, so that they come
+// already spread a little, soon after the ball and not long behind it (the
+// user saw them come too late from a point).
+inline constexpr float kWakeLead = 0.4f;
 
 // The drops fallen into `pools` in a sector seen (`seen`, by sector) within
 // kDropLife before `seconds`, the nearest `eye` first, `most` at most: in each

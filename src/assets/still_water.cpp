@@ -237,7 +237,7 @@ std::vector<StillDrop> stillDrops(std::span<const StillPool> pools, const std::v
         }
     }
     for (const auto& mark : wakes) {
-        const auto age = static_cast<float>(seconds - mark.born);
+        const auto age = static_cast<float>(seconds - mark.born) + kWakeLead;
         if (age < 0.0f || age >= kWakeLife) {
             continue;
         }
@@ -252,9 +252,10 @@ std::vector<StillDrop> stillDrops(std::span<const StillPool> pools, const std::v
             strength = std::max(strength, 1.0f - (high / kWakeHeight));
         }
         if (strength > 0.0f) {
-            // Just under a drop's, to be told apart.
-            found.emplace_back(glm::length(mark.at - eye),
-                               StillDrop{.place = under, .age = age, .strength = std::min(strength, 0.999f)});
+            found.emplace_back(glm::length(mark.at - eye), StillDrop{.place = under,
+                                                                     .age = age,
+                                                                     .strength = kWakeStrength * strength,
+                                                                     .stirred = true});
         }
     }
     std::ranges::sort(found, {}, &std::pair<float, StillDrop>::first);

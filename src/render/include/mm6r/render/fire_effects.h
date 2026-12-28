@@ -27,6 +27,15 @@ struct Fire {
     // from the top, how wide at the bottom, in its pixels; 0 for none.
     float pileDepth = 0.0f;
     float pileWidth = 0.0f;
+    // How wide the flame leaves its seat, in its pixels (assets::FireKind::
+    // mouth); 0, by the seat's width. How fast it burns: its time × this.
+    float mouth = 0.0f;
+    float pace = 1.0f;
+    // A free flame, not a cone (assets::FireKind::free).
+    bool free = false;
+    // How deep under its seat a free flame's roots go, in its pixels: as
+    // far as it was lifted, down into the vent (assets::FireKind::lift).
+    float roots = 0.0f;
     // How far its light reaches, in map units (assets/fire_light.h); 0, none.
     float light = 0.0f;
     // A torch's rag wound round the shaft burns; otherwise oil in a cup: the

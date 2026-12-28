@@ -174,14 +174,19 @@ TEST_CASE("stillDrops: a thing flying low over a pool or by it stirs the water u
     // No drops of chance: the pool's rate taken at a moment with none.
     std::vector<mm6r::assets::StillDrop> stirred;
     for (const auto& drop : stillDrops(pools, seen, 10.0, {500, 50, 100}, 32, wakes)) {
-        if (drop.strength < 1.0f) {
+        if (drop.stirred) {
             stirred.push_back(drop);
         }
     }
     REQUIRE(stirred.size() == 2);
     CHECK(stirred[0].place.x == doctest::Approx(500.0f)); // the nearest the eye first
-    CHECK(stirred[0].age == doctest::Approx(0.5f));
-    CHECK(stirred[0].strength == doctest::Approx(1.0f - (80.0f / mm6r::assets::kWakeHeight)).epsilon(0.01));
+    // Older by kWakeLead than the mark: its rings come already spread a little.
+    CHECK(stirred[0].age == doctest::Approx(0.5f + mm6r::assets::kWakeLead));
+    // Stronger than a drop's rings low over the water, to be seen under a
+    // ball flying by.
+    CHECK(stirred[0].strength ==
+          doctest::Approx(mm6r::assets::kWakeStrength * (1.0f - (80.0f / mm6r::assets::kWakeHeight))).epsilon(0.01));
+    CHECK(stirred[0].strength > 1.0f);
     CHECK(stirred[1].place.x == doctest::Approx(700.0f));
     CHECK(stirred[1].place.y == doctest::Approx(200.0f));
 }

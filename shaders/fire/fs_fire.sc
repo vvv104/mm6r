@@ -16,8 +16,12 @@ uniform vec4 u_fireShape; // x: the rag's radius, y: its height, z: the flame's 
 uniform vec4 u_fireEye;   // xyz: the eye, w: seconds (this fire's own)
 uniform vec4 u_fireMouth; // x: the flame's radius where it leaves the top, y: its body's;
                           // z: how deep a pile burning under the top goes, w: its radius there (pixels)
+uniform vec4 u_fireForm;  // x: 1 for a free flame (no outline of a cone: see the free flame in main), 0 for a cone;
+                          // y: how deep under its seat its roots go (pixels: as far as it was lifted)
 
 #define FIRE_STEPS 32
+// How high above its height a free flame's highest tongue may fly.
+#define FREE_TALLEST 1.35
 
 #include "fire.sh"
 
@@ -37,9 +41,12 @@ void main()
 	float pileDepth = u_fireMouth.z;
 	float pileRadius = u_fireMouth.w;
 	bool pile = pileDepth > 0.0;
-	float reach = max(flameRadius, pileRadius) + 4.0;
-	float low = -max(ragHeight, pileDepth) - 1.0;
-	float high = flameHeight + 4.0;
+	// A free flame leans and throws off tongues farther and higher.
+	bool freeFlame = u_fireForm.x > 0.5;
+	float reach = max(max(flameRadius, pileRadius), u_fireMouth.x) + (freeFlame ? 20.0 : 4.0);
+	float roots = freeFlame ? u_fireForm.y : 0.0;
+	float low = -max(max(ragHeight, pileDepth), roots) - (freeFlame ? 8.0 : 1.0);
+	float high = flameHeight * (freeFlame ? FREE_TALLEST : 1.0) + 4.0;
 	float enter = 0.0;
 	float leave = 1.0e6;
 	float a = dot(dir.xy, dir.xy);
@@ -88,6 +95,53 @@ void main()
 			vec3 rag = charred + glow * vec3(1.0, 0.35, 0.05) * 1.4;
 			gl_FragColor = vec4(light + rag * through, 1.0);
 			return;
+		}
+		// A free flame (the burning rock's, the user's design): no outline
+		// of a cone. Its whole height flickers, now tall, now short, as the
+		// original's pictures; noise flowing up, bent aside the more the
+		// higher, is cut by a bar rising with the height, so that the body
+		// breaks up into tongues and lumps tearing off and flying up; its
+		// width wanders with height and time, falling off softly from the
+		// middle; it rises from roots of their own heights, not a flat
+		// bottom, down into the vent it was lifted from (closing the hole the
+		// original's flame leaves in the picture), as wide as its mouth
+		// there; its lumps going up darken at
+		// their edges into soot.
+		if (freeFlame)
+		{
+			float tall = flameHeight * mix(0.6, 1.05, clamp(fireFbm2(vec3(3.1, 7.7, time * 0.7)) / 0.75, 0.0, 1.0));
+			float up = h / tall;
+			if (up > FREE_TALLEST / 1.05 || r > reach)
+			{
+				continue;
+			}
+			float bend = 4.0 + 14.0 * clamp(up, 0.0, 1.0);
+			vec2 aside = vec2(fireFbm2(q * vec3(0.05, 0.05, 0.04) + vec3(0.0, 0.0, -time * 1.2)),
+				fireFbm2(q * vec3(0.05, 0.05, 0.04) + vec3(13.0, 5.0, -time * 1.3))) - 0.375;
+			vec2 across = q.xy + aside * bend;
+			float wide = mix(u_fireMouth.x, u_fireMouth.y, smoothstep(0.0, flameHeight * 0.2, h));
+			wide *= 0.7 + 0.6 * fireFbm2(vec3(h * 0.05, 1.7, time * 0.6)) / 0.75;
+			float falloff = exp(-1.6 * dot(across, across) / (wide * wide));
+			float root = (fireFbm2(vec3(q.xy * 0.12, time * 0.6)) - 0.375) * 8.0 - roots;
+			float rooted = smoothstep(root - 1.5, root + 2.5, h);
+			float flow = fireFbm4(vec3(across, h) * vec3(0.13, 0.13, 0.07) + vec3(0.0, 0.0, -time * 2.6)) / 0.9375;
+			float bar = mix(0.22, 0.72, clamp(up, 0.0, 1.0)) + 0.25 * max(up - 1.0, 0.0);
+			float lump = smoothstep(bar, bar + 0.1, flow);
+			float density = falloff * lump * rooted * 1.4;
+			if (density <= 0.001)
+			{
+				continue;
+			}
+			float heat = clamp(density * 0.9 * (1.0 - 0.45 * clamp(up, 0.0, 1.0)) + 0.3 * falloff * (1.0 - clamp(up, 0.0, 1.0)), 0.0, 1.0);
+			float soot = smoothstep(0.5, 1.0, up) * (1.0 - smoothstep(bar + 0.05, bar + 0.3, flow));
+			vec3 colour = mix(fireColour(heat), vec3(0.07, 0.045, 0.03), clamp(soot * 0.85, 0.0, 1.0));
+			light += colour * density * 0.9 * through * stride;
+			through *= exp(-density * stride * mix(0.22, 0.5, soot));
+			if (through < 0.02)
+			{
+				break;
+			}
+			continue;
 		}
 		// The flame: round the rag thin; over the top leaving its mouth (the
 		// rag's top, a cup's opening), widening to its body soon above it and

@@ -37,6 +37,11 @@ constexpr float kCupBody = 0.45f;
 // How far the tongues sway out of the flame's radius and rise over its
 // height, as the shader takes it.
 constexpr float kReach = 4.0f;
+// A free flame leans farther aside, its roots go deeper and its tongues fly
+// higher (the shader's FREE_TALLEST).
+constexpr float kFreeReach = 20.0f;
+constexpr float kFreeDepth = 8.0f;
+constexpr float kFreeTallest = 1.35f;
 
 // How far a ball's boiling edge may stand out of its radius (the shader's
 // BALL_REACH).
@@ -58,6 +63,7 @@ struct FireEffects::State {
     bgfx::UniformHandle shape = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle eye = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle mouth = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle form = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle ball = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle ballAt = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle ballEye = BGFX_INVALID_HANDLE;
@@ -102,6 +108,7 @@ core::Result<std::unique_ptr<FireEffects>> FireEffects::create() {
     state->shape = bgfx::createUniform("u_fireShape", bgfx::UniformType::Vec4);
     state->eye = bgfx::createUniform("u_fireEye", bgfx::UniformType::Vec4);
     state->mouth = bgfx::createUniform("u_fireMouth", bgfx::UniformType::Vec4);
+    state->form = bgfx::createUniform("u_fireForm", bgfx::UniformType::Vec4);
     static constexpr std::array<u16, 6> kQuad{0, 1, 2, 0, 2, 3};
     state->quad = bgfx::createIndexBuffer(bgfx::makeRef(kQuad.data(), sizeof(kQuad)));
     state->layout.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).end();
@@ -110,6 +117,7 @@ core::Result<std::unique_ptr<FireEffects>> FireEffects::create() {
 
 FireEffects::~FireEffects() {
     bgfx::destroy(m_state->quad);
+    bgfx::destroy(m_state->form);
     bgfx::destroy(m_state->mouth);
     bgfx::destroy(m_state->eye);
     bgfx::destroy(m_state->shape);
@@ -251,14 +259,16 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         // flame below the top.
         const float ragRadius = kRagRadius * fire.head;
         const float ragHeight = fire.rag ? kRagHeight * fire.head : 0.0f;
-        const std::array<float, 4> mouth{fire.rag ? kRagMouth * ragRadius : kCupMouth * fire.head,
+        const float leaving = fire.rag ? kRagMouth * ragRadius : kCupMouth * fire.head;
+        const std::array<float, 4> mouth{fire.mouth > 0.0f ? fire.mouth / 2.0f : leaving,
                                          fire.rag ? kRagBody * ragRadius : kCupBody * fire.head,
                                          fire.pileDepth, fire.pileWidth / 2.0f};
         const float flameRadius = kFlameRadius * fire.head;
         // The sphere round the fire's cylinder, in map units.
-        const float low = -std::max(ragHeight, fire.pileDepth) - 1.0f;
-        const float high = fire.flame + kReach;
-        const float across = std::max(flameRadius, fire.pileWidth / 2.0f) + kReach;
+        const float low = -std::max({ragHeight, fire.pileDepth, fire.roots}) - (fire.free ? kFreeDepth : 1.0f);
+        const float high = (fire.flame * (fire.free ? kFreeTallest : 1.0f)) + kReach;
+        const float across =
+            std::max({flameRadius, fire.pileWidth / 2.0f, mouth[0]}) + (fire.free ? kFreeReach : kReach);
         const float half = (high - low) / 2.0f;
         const Vec3 middle = seat + (Vec3(0.0f, 0.0f, 1.0f) * ((low + half) * fire.pixel));
         const float radius = std::sqrt((across * across) + (half * half)) * fire.pixel;
@@ -286,8 +296,9 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         // Its own seconds kept small, for the precision of the noise: within
         // a while after which every drift of the shader's noise has gone
         // whole rounds of its 289 cells (0.3, 1.6 and 2.4 a second), so that
-        // nothing jumps.
-        const float own = static_cast<float>(std::fmod(seconds + static_cast<double>(fire.seed), kRound));
+        // nothing jumps. A fire of its own pace runs its time faster or slower.
+        const float own = static_cast<float>(
+            std::fmod((seconds * static_cast<double>(fire.pace)) + static_cast<double>(fire.seed), kRound));
         const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);
@@ -295,6 +306,8 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         bgfx::setUniform(m_state->shape, shape.data());
         bgfx::setUniform(m_state->eye, eye.data());
         bgfx::setUniform(m_state->mouth, mouth.data());
+        const std::array<float, 4> form{fire.free ? 1.0f : 0.0f, fire.roots, 0.0f, 0.0f};
+        bgfx::setUniform(m_state->form, form.data());
         bgfx::setState(kState);
         render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
     }
