@@ -7,6 +7,10 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 
 ### Our own
 
+- The fireball bursts on the party or a monster as its edge touches them,
+  not once its picture has filled the view. A trap's missile strikes all
+  along its way, as the Temple of Baa's fireballs do down their corridor
+  and on through open doors.
 - The right button held on a value of the stats page shows what makes it:
   the base value, the age, the condition, each worn item, the skills, the
   spells, the hirelings; hit and spell points by the class's start, each

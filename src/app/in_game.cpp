@@ -7869,6 +7869,23 @@ void InGame::setMonsterActs(const rules::MonsterActRules& acts) {
         known.emplace(kind, body);
         return body;
     });
+    // Half the width of an object kind's first picture at its scale, as the
+    // view draws it.
+    m_world.setPictureRadius([this, known = std::map<std::uint16_t, float>{}](std::uint16_t kind) mutable {
+        if (const auto found = known.find(kind); found != known.end()) {
+            return found->second;
+        }
+        float radius = 0.0f;
+        const auto* desc = m_catalog->objects().byId(kind);
+        if (desc != nullptr && desc->spriteFrame < m_catalog->frames().frames().size()) {
+            const auto image = assets::spriteImage(m_catalog->frames(), desc->spriteFrame, 0.0, 0);
+            if (auto picture = m_catalog->sprite(image.sprite, image.paletteId)) {
+                radius = static_cast<float>(picture.value().width()) * image.scale / 2.0f;
+            }
+        }
+        known.emplace(kind, radius);
+        return radius;
+    });
 }
 
 void InGame::showMonsters() {

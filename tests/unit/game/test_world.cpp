@@ -6217,6 +6217,61 @@ TEST_CASE(
     CHECK(blowsAt(5020.0f) == 0);
 }
 
+TEST_CASE("World lets a trap's missile strike however far it has flown (the original, the user's account)") {
+    // A fire bolt set off 6000 east of the party, at it: it meets the party
+    // some 5960 from where it set out, past the 5020 that ends any other;
+    // the monster well off its way.
+    WanderingWorld w({0, -3000, 0}, 0, [](mm6r::rules::MonsterActRules& acts) {
+        acts.missiles.lostBeyond = 5020.0f;
+        acts.wanderRadius = {};
+    });
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const World::ScriptCast cast{.spell = {.spell = 6, .level = 5, .mastery = 2},
+                                 .from = Vec3(6000.0f, 300.0f, 100.0f),
+                                 .to = Vec3(0.0f, 0.0f, 100.0f)};
+    REQUIRE(w.world.castFrom(cast, 520, 1, 0.0f, 160.0f));
+    bool burst = false;
+    for (int i = 0; i < 4 * 128 && !burst && !w.world.missiles().empty(); ++i) {
+        REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+        burst = !w.world.missiles().empty() && w.world.missiles()[0].burst;
+    }
+    REQUIRE(burst);
+    CHECK(glm::length(mm6r::Vec2(w.world.missiles()[0].position)) < 200.0f); // on the party
+}
+
+TEST_CASE("World lets a missile of pictureReach meet the party as far out as its picture reaches") {
+    // A fire bolt set off 3000 east of the party, at it: where it bursts, by
+    // its radius, and with its kind's picture reaching 100 past that.
+    const auto burstAt = [](bool pictured) {
+        WanderingWorld w({0, -3000, 0}, 0, [pictured](mm6r::rules::MonsterActRules& acts) {
+            acts.wanderRadius = {};
+            if (pictured) {
+                acts.missiles.pictureReach = {520};
+            }
+        });
+        w.world.setPictureRadius([&w](std::uint16_t kind) {
+            const auto* desc = w.maps.objectKinds.byId(kind);
+            return desc != nullptr ? static_cast<float>(desc->radius) + 100.0f : 0.0f;
+        });
+        w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+        const World::ScriptCast cast{.spell = {.spell = 6, .level = 5, .mastery = 2},
+                                     .from = Vec3(3000.0f, 0.0f, 100.0f),
+                                     .to = Vec3(0.0f, 0.0f, 100.0f)};
+        REQUIRE(w.world.castFrom(cast, 520, 1, 0.0f, 160.0f));
+        for (int i = 0; i < 4 * 128 && !w.world.missiles().empty(); ++i) {
+            REQUIRE(w.world.step({}, kMovement, 1.0f / 128.0f).ok());
+            if (!w.world.missiles().empty() && w.world.missiles()[0].burst) {
+                return w.world.missiles()[0].position.x;
+            }
+        }
+        FAIL("no burst");
+        return 0.0f;
+    };
+    const float byRadius = burstAt(false);
+    const float byPicture = burstAt(true);
+    CHECK(byPicture - byRadius == doctest::Approx(100.0f).epsilon(0.15));
+}
+
 TEST_CASE("World makes a splash of an arrow fallen into the sea, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({300, 0, 0}, 0);

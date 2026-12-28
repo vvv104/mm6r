@@ -9,7 +9,8 @@ using mm6r::rules::parseMonsterActs;
 
 namespace {
 
-std::string actsWith(const std::string& extra) {
+// `missiles` goes into the missiles' object.
+std::string actsWith(const std::string& extra, const std::string& missiles = "") {
     return R"({"monsterActs": {"stand": 256, "fidgetPercent": 50, "walkOffset": 32, "nearMost": 30,
         "nearOutdoors": 5632, "nearIndoors": 10240, "sightIndoors": 5120, "wanderRadius": [1024, 2560, 5120, 0, 10240],
         "pausePercent": 25, "pause": 128, "pauseSpread": 128, "turnSpread": 256, "walkTicks": 32,
@@ -20,7 +21,8 @@ std::string actsWith(const std::string& extra) {
         "faceSpread": 256, "missiles": {"first": {"ARROW": 500, "POIS": 550},
         "second": {"FIREAR": 510, "POISON": 550}, "swaps": [{"kinds": [148, 149], "from": 560, "to": 590}],
         "spellWords": {"FIRE": 4}, "spellObjects": {"4": 1030}, "attackHeight": 0.75, "spellHeight": 0.5,
-        "bursts": {"590": 561}, "reach": 5120, "lostBeyond": 5020, "neverLost": [4090],
+        "bursts": {"590": 561}, "reach": 5120, "lostBeyond": 5020, "neverLost": [4090], )" +
+           missiles + R"(
         "shatters": {"3090": {"into": 3092, "pieces": 7, "turn": 256, "turnUnits": 2048, "speed": 1000}}})" +
            extra + "}}";
 }
@@ -77,6 +79,12 @@ TEST_CASE("parseMonsterActs reads how monsters act and move") {
     CHECK(r.missiles.reach == doctest::Approx(5120.0f));
     CHECK(r.missiles.lostBeyond == doctest::Approx(5020.0f));
     CHECK(r.missiles.neverLost == std::vector<std::uint16_t>{4090});
+    CHECK(r.missiles.pictureReach.empty());
+
+    const auto pictured = parseMonsterActs(actsWith(R"(, "fastest": 1000)", R"("pictureReach": [1050],)"), "test");
+    REQUIRE(pictured.ok());
+    CHECK(pictured.value().missiles.pictureReach == std::vector<std::uint16_t>{1050});
+    CHECK_FALSE(parseMonsterActs(actsWith(R"(, "fastest": 1000)", R"("pictureReach": 1050,)"), "test").ok());
 
     const auto none = parseMonsterActs("{}", "test");
     REQUIRE(none.ok());

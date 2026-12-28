@@ -77,6 +77,15 @@ Result<MissileRules> parseMissiles(const nlohmann::json& json) {
             out.neverLost.push_back(n.get<std::uint16_t>());
         }
     }
+    if (const auto pictured = json.find("pictureReach"); pictured != json.end()) {
+        if (!pictured->is_array() ||
+            !std::ranges::all_of(*pictured, [](const nlohmann::json& n) { return n.is_number_unsigned(); })) {
+            return makeError("pictureReach is a list of objects", "missiles");
+        }
+        for (const auto& n : *pictured) {
+            out.pictureReach.push_back(n.get<std::uint16_t>());
+        }
+    }
     if (const auto deflected = json.find("deflected"); deflected != json.end()) {
         const auto keep = json.find("deflectKeep");
         if (!deflected->is_array() ||

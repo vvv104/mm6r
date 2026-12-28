@@ -582,6 +582,12 @@ public:
     // else what it carries left on the ground where it fell (read from the
     // exe). Without it every kind does.
     void setBodies(std::function<bool(std::uint16_t kind)> leaves) { m_bodies = std::move(leaves); }
+    // How far from its middle the picture of an object kind reaches, for
+    // the missiles of the rules' `missiles.pictureReach`; without it, or 0,
+    // they meet what they meet by their radius.
+    void setPictureRadius(std::function<float(std::uint16_t kind)> radius) {
+        m_pictureRadius = std::move(radius);
+    }
     // How monsters' blows reach the party (rules/monster_blows.h); none, and
     // they reach it nowhere.
     void setMonsterBlows(const rules::MonsterBlowRules& rules) { m_blowRules = rules; }
@@ -1839,6 +1845,7 @@ private:
     rules::MonsterActRules m_actRules;
     KindPoseLength m_poseLength;
     std::function<bool(std::uint16_t)> m_bodies; // setBodies
+    std::function<float(std::uint16_t)> m_pictureRadius; // setPictureRadius
     // The ways monsters look for (way_search.h, rules::MonsterActRules::ways).
     struct MonsterWay {
         std::vector<Vec3> points{};

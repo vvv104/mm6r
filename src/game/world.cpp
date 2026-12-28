@@ -2993,6 +2993,19 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         if (areaShot && !bounces && !it->shot->strike.meets && !glances) {
             targets = {};
         }
+        // One that meets by its picture: every target as much wider as its
+        // picture reaches past its radius (the user's design, deviations S25).
+        std::vector<game::Target> widened;
+        if (m_pictureRadius && !targets.empty() &&
+            std::ranges::find(missileRules.pictureReach, it->kind) != missileRules.pictureReach.end()) {
+            if (const float past = m_pictureRadius(it->kind) - radius; past > 0.0f) {
+                widened.assign(targets.begin(), targets.end());
+                for (auto& target : widened) {
+                    target.radius += past;
+                }
+                targets = widened;
+            }
+        }
         MissileStep step;
         if (bounces) {
             // One that falls bounces off what it meets as an object thrown,
@@ -3015,10 +3028,13 @@ void World::flyMissiles(const rules::Movement& movement, float seconds) {
         }
         it->position = object.position;
         // Meeting anything far enough from where it set out, it is gone,
-        // striking nothing (read from the exe).
+        // striking nothing (read from the exe); but a trap's strikes all
+        // along its way, down the length of a corridor and on through open
+        // doors (the original as the user saw it, deviations S21).
         const auto& lost = m_actRules.missiles;
-        if (lost.lostBeyond > 0.0f && (step.state == MissileState::Struck ||
-                                       step.state == MissileState::StruckTarget || object.met > 0)) {
+        if (lost.lostBeyond > 0.0f && !it->script &&
+            (step.state == MissileState::Struck || step.state == MissileState::StruckTarget ||
+             object.met > 0)) {
             if (std::ranges::find(lost.neverLost, it->kind) == lost.neverLost.end() &&
                 glm::length(it->position - *it->from) >= lost.lostBeyond) {
                 it = m_missiles.erase(it);

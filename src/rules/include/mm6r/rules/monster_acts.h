@@ -80,7 +80,8 @@ namespace mm6r::rules {
 // next `turn` on (read from the exe: Ice Blast). A missile, the
 // monsters' or the party's, farther than `reach` from the party is gone
 // (the user's choice: the exe does so in its turn-based mode alone). One
-// that meets anything, a wall, a floor, a ceiling or a target, `lostBeyond`
+// that meets anything (a trap's, cast by a map's script, never: the
+// original as the user saw it), a wall, a floor, a ceiling or a target, `lostBeyond`
 // or farther from where it set out is gone, striking nothing, unless its
 // object is of `neverLost` (read from the exe); 0 for no such bound.
 struct MissileRules {
@@ -107,6 +108,12 @@ struct MissileRules {
     float reach = 0.0f;
     float lostBeyond = 0.0f;
     std::vector<std::uint16_t> neverLost;
+    // A missile of `pictureReach` meets the party and the monsters as far
+    // out as its picture reaches, not its object's radius (the user's design,
+    // deviations S25: the fireball's radius of 16 let its picture, some 55
+    // across from its middle, fill the view before it burst); walls still by
+    // its radius.
+    std::vector<std::uint16_t> pictureReach;
     // The party's missiles of `deflected` meeting a monster glance off it:
     // their speed along the ground turned straight away from its middle,
     // the whole slowed to `deflectKeep` of it, the monster flinching unhurt
