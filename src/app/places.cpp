@@ -141,11 +141,15 @@ std::filesystem::path settingsFile(const std::filesystem::path& programDir, cons
 std::optional<std::filesystem::path> gameFolder(const std::optional<std::filesystem::path>& argument,
                                                 const std::optional<std::filesystem::path>& variable,
                                                 const std::filesystem::path& programDir) {
+    // Without a separator at the end (C:/Games/MM6/ as C:/Games/MM6).
+    const auto bare = [](const std::filesystem::path& dir) {
+        return dir.has_filename() || dir == dir.root_path() ? dir : dir.parent_path();
+    };
     if (argument) {
-        return argument;
+        return bare(*argument);
     }
     if (variable) {
-        return variable;
+        return bare(*variable);
     }
     if (holdsGame(programDir)) {
         return programDir;

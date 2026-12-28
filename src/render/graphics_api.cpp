@@ -62,8 +62,8 @@ std::string_view nameOf(GraphicsApi api) {
     return "?";
 }
 
-std::vector<std::string> graphicsCards() {
-    std::vector<std::string> cards;
+std::vector<GraphicsCard> graphicsCards() {
+    std::vector<GraphicsCard> cards;
 #if defined(_WIN32)
     IDXGIFactory1* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
@@ -77,24 +77,52 @@ std::vector<std::string> graphicsCards() {
             const int length = WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, nullptr, 0, nullptr, nullptr);
             std::string name(static_cast<std::size_t>(length > 0 ? length - 1 : 0), '\0');
             WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name.data(), length, nullptr, nullptr);
-            std::string line =
-                std::format("{} ({:04x}:{:04x}), {} MB", name, desc.VendorId, desc.DeviceId,
-                            desc.DedicatedVideoMemory / (std::size_t{1024} * 1024));
+            GraphicsCard card{.name = std::move(name),
+                              .vendor = static_cast<u16>(desc.VendorId),
+                              .device = static_cast<u16>(desc.DeviceId),
+                              .memoryMb = desc.DedicatedVideoMemory / (std::size_t{1024} * 1024),
+                              .driver = {}};
             LARGE_INTEGER driver{};
             if (SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver))) {
                 const auto version = static_cast<unsigned long long>(driver.QuadPart);
                 constexpr unsigned kPart = 16;
                 constexpr unsigned long long kMask = 0xffff;
-                line += std::format(", driver {}.{}.{}.{}", (version >> (3 * kPart)) & kMask,
-                                    (version >> (2 * kPart)) & kMask, (version >> kPart) & kMask, version & kMask);
+                card.driver = std::format("{}.{}.{}.{}", (version >> (3 * kPart)) & kMask,
+                                          (version >> (2 * kPart)) & kMask, (version >> kPart) & kMask,
+                                          version & kMask);
             }
-            cards.push_back(std::move(line));
+            cards.push_back(std::move(card));
         }
         adapter->Release();
     }
     factory->Release();
 #endif
     return cards;
+}
+
+std::string describe(const GraphicsCard& card) {
+    auto line = std::format("{} ({:04x}:{:04x}), {} MB", card.name, card.vendor, card.device, card.memoryMb);
+    if (!card.driver.empty()) {
+        line += ", driver " + card.driver;
+    }
+    return line;
+}
+
+std::string cardInUse(u16 vendor, u16 device, const std::vector<GraphicsCard>& cards) {
+    for (const auto& card : cards) {
+        if (card.vendor == vendor && device != 0 && card.device == device) {
+            return std::format("{} ({:04x}:{:04x})", card.name, vendor, device);
+        }
+    }
+    if (device == 0) {
+        for (const auto& card : cards) {
+            if (card.vendor == vendor) {
+                return std::format("{} ({:04x})", card.name, vendor);
+            }
+        }
+        return std::format("{:04x}", vendor);
+    }
+    return std::format("{:04x}:{:04x}", vendor, device);
 }
 
 } // namespace mm6r::render

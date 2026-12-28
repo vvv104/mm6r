@@ -5,6 +5,7 @@
 #include "mm6r/core/types.h"
 #include "mm6r/platform/window.h"
 
+#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -28,9 +29,27 @@ enum class GraphicsApi { Any, Direct3D12, Direct3D11, Vulkan, OpenGL, Metal };
 // The name of `api` as the log gives it.
 [[nodiscard]] std::string_view nameOf(GraphicsApi api);
 
-// The graphics cards of the system with their memory and driver, a line
-// each, for the log and crash reports (Windows; empty elsewhere).
-[[nodiscard]] std::vector<std::string> graphicsCards();
+// A graphics card of the system: its name, maker's and device's numbers,
+// memory of its own and driver's version (empty if unknown).
+struct GraphicsCard {
+    std::string name;
+    u16 vendor = 0;
+    u16 device = 0;
+    std::size_t memoryMb = 0;
+    std::string driver;
+};
+
+// The graphics cards of the system, for the log and crash reports
+// (Windows; empty elsewhere).
+[[nodiscard]] std::vector<GraphicsCard> graphicsCards();
+
+// `card` as a line of the log: "name (vendor:device), N MB, driver x".
+[[nodiscard]] std::string describe(const GraphicsCard& card);
+
+// The card drawing, by the numbers the graphics API gives: the one of
+// `cards` with both; with no device's number (OpenGL), the first of that
+// maker, "name (vendor)"; else the numbers alone.
+[[nodiscard]] std::string cardInUse(u16 vendor, u16 device, const std::vector<GraphicsCard>& cards);
 
 // Owns the bgfx context for one window.
 class Renderer {
@@ -85,6 +104,8 @@ public:
 
     // Name of the graphics API in use ("Direct3D 12", "Vulkan", "Metal"...).
     [[nodiscard]] static std::string_view backendName();
+    // The card drawing (cardInUse of the system's cards).
+    [[nodiscard]] static std::string cardName();
 
 private:
     static core::Result<std::unique_ptr<Renderer>> prepared(IVec2 size);

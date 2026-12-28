@@ -225,7 +225,7 @@ Result<std::unique_ptr<Renderer>> Renderer::create(const platform::Window& windo
     const IVec2 size = window.pixelSize();
     const auto log = core::logger("render");
     for (const auto& card : graphicsCards()) {
-        log->info("graphics card: {}", card);
+        log->info("graphics card: {}", describe(card));
     }
     for (const auto api : graphicsApisToTry(wanted)) {
         if (initBgfx(bgfxType(api), native.value(), size)) {
@@ -260,9 +260,7 @@ Result<std::unique_ptr<Renderer>> Renderer::prepared(IVec2 size) {
         .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
         .end();
     auto renderer = std::unique_ptr<Renderer>(new Renderer(size));
-    const auto* caps = bgfx::getCaps();
-    core::logger("render")->info("graphics API: {}, card {:04x}:{:04x}", Renderer::backendName(), caps->vendorId,
-                                 caps->deviceId);
+    core::logger("render")->info("graphics API: {}, card {}", Renderer::backendName(), Renderer::cardName());
     return renderer;
 }
 
@@ -408,6 +406,11 @@ void Renderer::clearFrame(u32 rgba) const {
 
 std::string_view Renderer::backendName() {
     return bgfx::getRendererName(bgfx::getRendererType());
+}
+
+std::string Renderer::cardName() {
+    const auto* caps = bgfx::getCaps();
+    return cardInUse(caps->vendorId, caps->deviceId, graphicsCards());
 }
 
 } // namespace mm6r::render

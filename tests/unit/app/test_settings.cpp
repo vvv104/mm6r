@@ -229,6 +229,9 @@ TEST_CASE("places: shipped beside the game, else the source tree's") {
     CHECK(mm6r::app::gameFolder(std::nullopt, root / "b", game) == root / "b");
     CHECK(mm6r::app::gameFolder(std::nullopt, std::nullopt, game) == game);
     CHECK_FALSE(mm6r::app::gameFolder(std::nullopt, std::nullopt, tree).has_value());
+    // Given with a separator at the end, it comes without it.
+    CHECK(mm6r::app::gameFolder(root / "a" / "", std::nullopt, game) == root / "a");
+    CHECK(mm6r::app::gameFolder(std::nullopt, root / "b" / "", game) == root / "b");
     // The settings: the game's mm6.ini beside it, else mm6r.ini of its own.
     CHECK(mm6r::app::settingsFile(game, own) == game / "mm6.ini");
     CHECK(mm6r::app::settingsFile(tree, mm6r::app::ownFilesFor(tree, tree)) == tree / "mm6r.ini");

@@ -35,7 +35,8 @@ struct OwnFiles {
 [[nodiscard]] bool holdsGame(const std::filesystem::path& dir);
 
 // The game's folder: the one given as the argument, else MM6R_DATA_PATH's,
-// else the program's own if it holds the game.
+// else the program's own if it holds the game; without a separator at the
+// end.
 [[nodiscard]] std::optional<std::filesystem::path>
 gameFolder(const std::optional<std::filesystem::path>& argument,
            const std::optional<std::filesystem::path>& variable, const std::filesystem::path& programDir);

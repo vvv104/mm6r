@@ -268,14 +268,8 @@ std::optional<std::filesystem::path> dataPathVariable() {
     return std::filesystem::path(value);
 }
 
-} // namespace
-
-int run(int argc, char** argv) {
-    const Arguments args = parseArguments(argc, argv);
-    // No console of its own (a double click shows the game alone): the
-    // terminal it was started from, or one of its own with --console; before
-    // the first line of the log, which takes the console as it finds it.
-    platform::attachConsole(args.console);
+// The game from the log's first line to the exit code.
+int play(const Arguments& args) {
     const auto log = core::logger("app");
     const auto fail = [&log](const core::Error& error) {
         log->critical("{}: {}", error.message, error.context);
@@ -473,11 +467,12 @@ int run(int argc, char** argv) {
     if (!renderer) {
         return fail(renderer.error());
     }
-    platform::setCrashNote("graphics", render::Renderer::backendName());
+    platform::setCrashNote("graphics",
+                           std::format("{}, {}", render::Renderer::backendName(), render::Renderer::cardName()));
     {
         std::string cards;
         for (const auto& card : render::graphicsCards()) {
-            cards += (cards.empty() ? "" : "; ") + card;
+            cards += (cards.empty() ? "" : "; ") + render::describe(card);
         }
         platform::setCrashNote("graphics cards", cards);
     }
@@ -830,6 +825,21 @@ int run(int argc, char** argv) {
     putDisplay(now, left);
     writeIni(now);
     return 0;
+}
+
+} // namespace
+
+int run(int argc, char** argv) {
+    const Arguments args = parseArguments(argc, argv);
+    // No console of its own (a double click shows the game alone): the
+    // terminal it was started from, or one of its own with --console; before
+    // the first line of the log, which takes the console as it finds it.
+    platform::attachConsole(args.console);
+    const int code = play(args);
+    // The log's last line: an exit, not a hang or a killed process (a crash
+    // writes its report instead).
+    core::logger("app")->info("mm6r ends (exit code {})", code);
+    return code;
 }
 
 } // namespace mm6r::app
