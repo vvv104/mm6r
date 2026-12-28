@@ -111,6 +111,20 @@ new interface art set (M10), 3D models in place of sprites (M11), and an *enhanc
 mode with Grandmaster and per-class mastery caps (M12). Documentation in Russian:
 [`docs/ru/`](docs/ru/).
 
+## Use of AI
+
+AI is a tool here; the decisions and the checking are the author's.
+
+- **Code and documentation** are written with Claude Code (Anthropic), from this
+  repository's own documents and rules ([`CLAUDE.md`](CLAUDE.md)). The author decides what is
+  built and how, reviews it and plays it. Every change goes through tests and CI, and how the
+  original behaves is checked against its data and executable, not taken from the AI.
+- **Pictures:** the interface's own icons ([`ui/images`](ui/images)) are the author's
+  generations, cut and fitted to the original's sizes. HD sprites of the art pack (not in this
+  repository) are generated from the original's pictures, as close to them as possible.
+- **Not changed by AI:** the game's textures, maps, texts, quests and rules come from your copy
+  as they are. The sky, water, fire and glass are shaders written as code, not generated images.
+
 ## License
 
 GPL-3.0-or-later. mm6r is a fan project, not affiliated with the rights holders. *Might and
