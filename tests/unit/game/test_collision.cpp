@@ -310,6 +310,54 @@ TEST_CASE("Collider::slide stops a body at a decoration's column") {
     CHECK(to.x >= 140.0f);
 }
 
+TEST_CASE("Collider::squeeze gives a body through a doorway narrower than it, down to the least radius") {
+    // A wall in the plane x = 100 with a doorway 100 wide in y -50..50.
+    Collider collider;
+    const std::array<Vec3, 4> south{Vec3{100.0f, -500.0f, 0.0f},
+                                    {100.0f, -50.0f, 0.0f},
+                                    {100.0f, -50.0f, 300.0f},
+                                    {100.0f, -500.0f, 300.0f}};
+    const std::array<Vec3, 4> north{
+        Vec3{100.0f, 50.0f, 0.0f}, {100.0f, 500.0f, 0.0f}, {100.0f, 500.0f, 300.0f}, {100.0f, 50.0f, 300.0f}};
+    collider.addFace(south, {-1.0f, 0.0f, 0.0f});
+    collider.addFace(north, {-1.0f, 0.0f, 0.0f});
+    // The jambs, facing into the doorway, 40 deep.
+    const std::array<Vec3, 4> southJamb{Vec3{100.0f, -50.0f, 0.0f},
+                                        {140.0f, -50.0f, 0.0f},
+                                        {140.0f, -50.0f, 300.0f},
+                                        {100.0f, -50.0f, 300.0f}};
+    const std::array<Vec3, 4> northJamb{
+        Vec3{140.0f, 50.0f, 0.0f}, {100.0f, 50.0f, 0.0f}, {100.0f, 50.0f, 300.0f}, {140.0f, 50.0f, 300.0f}};
+    collider.addFace(southJamb, {0.0f, 1.0f, 0.0f});
+    collider.addFace(northJamb, {0.0f, -1.0f, 0.0f});
+
+    const auto walk = [&](float radius, float least) {
+        Vec3 feet{0.0f, 0.0f, 0.0f};
+        for (int step = 0; step < 100; ++step) {
+            feet = collider.squeeze(feet, {4.0f, 0.0f, 0.0f}, radius, least, 150.0f);
+        }
+        return feet;
+    };
+    // Wider than the doorway: held in its mouth by its whole radius (the
+    // ball's middle as far from the edges as its radius).
+    CHECK(walk(70.0f, 70.0f).x < 52.0f);
+    // Giving down to 37 it goes through, its middle in the doorway's.
+    const Vec3 through = walk(70.0f, 37.0f);
+    CHECK(through.x > 300.0f);
+    CHECK(std::abs(through.y) < 13.0f);
+    // Narrower than the least it would give to: held still.
+    CHECK(walk(70.0f, 60.0f).x < 100.0f);
+    // In the open it keeps its whole radius: off a wall it slides along.
+    const Collider wall = wallAtX100();
+    const Vec3 along = wall.squeeze({0.0f, 0.0f, 0.0f}, {100.0f, 0.0f, 0.0f}, 70.0f, 37.0f, 150.0f);
+    CHECK(along.x <= 30.5f);
+    Vec3 pressed = along;
+    for (int step = 0; step < 50; ++step) {
+        pressed = wall.squeeze(pressed, {4.0f, 0.0f, 0.0f}, 70.0f, 37.0f, 150.0f);
+    }
+    CHECK(pressed.x <= 30.5f);
+}
+
 TEST_CASE("Collider::pushOut rounds the end of a wall") {
     const Collider collider = wallAtX100();
     // Near the end at (100, 500): pushed away from the edge, not the plane.

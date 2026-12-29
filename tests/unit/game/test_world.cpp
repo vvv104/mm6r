@@ -7318,6 +7318,84 @@ TEST_CASE("World: in Goblinwatch the monsters going at the party pass through no
     CHECK(through == 0);
 }
 
+TEST_CASE("World: in Snergle's Iron Mines monsters going at the party are held nowhere long, the big ones "
+          "giving through the doorways, and through no face" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+             const auto* map = world.indoor();
+             return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+         }});
+    world.setMonsterActs(rules.monsterActs, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+    REQUIRE(world.enterAtStart("d09.blv").ok());
+    // The party at one monster's place after another; each second, how long
+    // each monster going at it, not near it, has stood (before the rubber
+    // the biggest stood at the doorways for five seconds and more).
+    constexpr int kSteps = 60 * 120;
+    constexpr int kStay = 60 * 12;
+    constexpr float kNear = 400.0f;
+    constexpr float kStill = 8.0f;
+    constexpr std::uint16_t kBig = 100;
+    std::vector<Vec3> second;
+    std::vector<int> held(world.monsters().size(), 0);
+    int longest = 0;
+    int longestBig = 0;
+    std::size_t through = 0;
+    std::vector<Vec3> was;
+    for (const auto& monster : world.monsters()) {
+        was.push_back(placeOf(monster));
+    }
+    for (int step = 0; step < kSteps; ++step) {
+        const auto monsters = world.monsters();
+        if (step % kStay == 0) {
+            auto placement = world.party();
+            placement.position =
+                placeOf(monsters[(static_cast<std::size_t>(step / kStay) * 7) % monsters.size()]);
+            world.placeParty(placement);
+        }
+        if (step % 60 == 0) {
+            for (std::size_t i = 0; i < second.size(); ++i) {
+                const float away = glm::length(placeOf(monsters[i]) - world.party().position) -
+                                   static_cast<float>(monsters[i].radius);
+                const bool still = world.monsterActs()[i].state == mm6r::game::MonsterState::Pursuing &&
+                                   away > kNear && glm::length(placeOf(monsters[i]) - second[i]) < kStill;
+                held[i] = still ? held[i] + 1 : 0;
+                longest = std::max(longest, held[i]);
+                if (monsters[i].radius >= kBig) {
+                    longestBig = std::max(longestBig, held[i]);
+                }
+            }
+            second.clear();
+            for (const auto& monster : monsters) {
+                second.push_back(placeOf(monster));
+            }
+        }
+        REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
+        const auto now = world.monsters();
+        for (std::size_t i = 0; i < now.size(); ++i) {
+            const Vec3 at = placeOf(now[i]);
+            const Vec3 middle(0.0f, 0.0f, static_cast<float>(now[i].height) / 2.0f);
+            if (at != was[i] && !world.collider().clear(was[i] + middle, at + middle)) {
+                ++through;
+            }
+            was[i] = at;
+        }
+    }
+    CHECK(longestBig <= 1);
+    CHECK(longest <= 3);
+    CHECK(through == 0);
+}
+
 TEST_CASE(
     "World: in Goblinwatch monsters that do not see the party come round to it, and go home when it is far" *
     doctest::skip(!mm6r::test::hasData())) {

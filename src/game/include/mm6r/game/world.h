@@ -1921,11 +1921,21 @@ private:
     std::optional<std::pair<std::size_t, WaySearch>> m_waySearch; // whose
     float m_eyeHeight = 0.0f;                                     // the party's, the last step
     float m_stepHeight = 0.0f;                                    // the party's, the last step
+    float m_partyRadius = 0.0f;                                   // the party's, the last step
     // Where the monsters that moved are, finer than the map's whole units.
     std::vector<std::optional<Vec3>> m_monsterPlaces;
     std::vector<Vec3> m_monsterMotion; // monsterMotion
     // How fast each monster in the air falls, units a second.
     std::vector<float> m_monsterFalls;
+    // Each monster held by others: since what tick and by whom first, and
+    // the one it passes through, held by each other too long (the user's
+    // design: monsters give as rubber).
+    struct MonsterHold {
+        std::optional<std::int64_t> since{};
+        std::optional<std::size_t> by{};
+        std::optional<std::size_t> passing{};
+    };
+    std::vector<MonsterHold> m_monsterHolds;
     // How each monster is pushed now, units a second (Strike::push); 0 not.
     std::vector<Vec3> m_monsterPushes;
     double m_actSeconds = 0.0; // a tick's part not acted yet

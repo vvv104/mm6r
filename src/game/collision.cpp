@@ -641,6 +641,31 @@ Vec3 Collider::slide(Vec3 feet, Vec3 move, float radius, float height) const {
     return feet;
 }
 
+Vec3 Collider::squeeze(Vec3 feet, Vec3 move, float radius, float least, float height) const {
+    const Vec3 whole = slide(feet, move, radius, height);
+    const float asked = glm::dot(move, move);
+    if (least >= radius || asked <= 0.0f) {
+        return whole;
+    }
+    const auto gone = [&](Vec3 to) { return glm::dot(to - feet, move) / asked; };
+    constexpr float kEnough = 0.5f;
+    if (gone(whole) >= kEnough) {
+        return whole;
+    }
+    // A look ahead, the way it goes: the narrower body getting on farther
+    // than the whole one by no more than the radius given sinks into a wall.
+    const float given = radius - least;
+    constexpr float kMargin = 4.0f;
+    const Vec3 way = move / std::sqrt(asked);
+    const Vec3 ahead = way * ((2.0f * given) + radius);
+    const float past = glm::dot(slide(feet, ahead, least, height) - slide(feet, ahead, radius, height), way);
+    if (past <= given + kMargin) {
+        return whole;
+    }
+    const Vec3 narrow = slide(feet, move, least, height);
+    return gone(narrow) > gone(whole) ? narrow : whole;
+}
+
 bool Collider::isStep(const Face& wall, float stepHeight) const {
     if (wall.max.z - wall.min.z > stepHeight) {
         return false;

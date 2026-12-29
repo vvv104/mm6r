@@ -122,6 +122,15 @@ public:
     // caller's.
     [[nodiscard]] Vec3 slide(Vec3 feet, Vec3 move, float radius, float height) const;
 
+    // A body as `slide`'s that gives, as rubber, down to a radius of
+    // `least`: where its own radius takes it less than half of `move` and a
+    // narrower body gets on past it by more than the radius it gives (a gap
+    // there, not a wall it would only sink into), the narrower body's way.
+    // So a big monster gets through a doorway the party gets through,
+    // through no face, and keeps its whole radius off a wall elsewhere (the
+    // user's design).
+    [[nodiscard]] Vec3 squeeze(Vec3 feet, Vec3 move, float radius, float least, float height) const;
+
 private:
     struct Face {
         std::size_t source = kNoSource; // the face of the map it was made from

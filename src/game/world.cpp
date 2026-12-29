@@ -1448,6 +1448,7 @@ void World::placeMonsters(bool fresh) {
     ++m_missileChanges;
     m_monsterPlaces.clear();
     m_monsterFalls.clear();
+    m_monsterHolds.clear();
     m_monsterPushes.clear();
     m_actSeconds = 0.0;
     m_monsterTicks = 0;
@@ -1892,6 +1893,7 @@ void World::actMonsters(const rules::Movement& movement, float seconds) {
     const auto ticks = monsterTicksOf(seconds);
     m_acts.resize(here->size());
     m_stepHeight = movement.stepHeight;
+    m_partyRadius = movement.radius;
     m_eyeHeight = movement.eyeHeight;
     if (m_actRules.ways) {
         searchWays(m_actRules.ways->atOnce);
@@ -3462,9 +3464,10 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         }
         Vec3 to = from + (pace * seconds);
         // Indoors its body slides along what it meets (the exe's), before
-        // the floor under it is looked at.
+        // the floor under it is looked at; held, it gives as rubber down to
+        // the party's radius where there is a gap (the user's design).
         if (map != nullptr) {
-            to = m_collider.slide(from, to - from, radius, height);
+            to = m_collider.squeeze(from, to - from, radius, std::min(radius, movement.radius), height);
         }
         // The ground under its next place: the terrain or what stands on it.
         const auto floor = m_collider.floorUnder(to, std::max(from.z, to.z) + climb);
@@ -3549,14 +3552,27 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             continue;
         }
         // The dying and the dead are walked through (read from the exe,
-        // FUN_0045ee00).
+        // FUN_0045ee00). The others give as rubber: one walks into another
+        // only past a share of their radii (the user's design), and through
+        // the one it passes.
+        m_monsterHolds.resize(here->size());
+        auto& hold = m_monsterHolds[i];
+        const auto solid = [&](std::size_t j) {
+            const auto state = j < m_acts.size() ? m_acts[j].state : MonsterState::Standing;
+            return !monsterGone(j) && state != MonsterState::Dying && state != MonsterState::Dead &&
+                   (*here)[j].radius > 0;
+        };
+        if (hold.passing &&
+            (!solid(*hold.passing) || glm::length(Vec2(to) - Vec2(placeOf((*here)[*hold.passing]))) >=
+                                          radius + static_cast<float>((*here)[*hold.passing].radius))) {
+            hold.passing.reset();
+        }
+        constexpr float kGive = 2.0f / 3.0f;
         std::vector<std::size_t> hit;
         for (std::size_t j = 0; j < here->size(); ++j) {
             const auto& other = (*here)[j];
-            const auto otherState = j < m_acts.size() ? m_acts[j].state : MonsterState::Standing;
-            if (j != i && !monsterGone(j) && otherState != MonsterState::Dying &&
-                otherState != MonsterState::Dead && other.radius > 0 &&
-                overlaps(placeOf(other), static_cast<float>(other.radius),
+            if (j != i && j != hold.passing && solid(j) &&
+                overlaps(placeOf(other), ((radius + static_cast<float>(other.radius)) * kGive) - radius,
                          static_cast<float>(other.height))) {
                 hit.push_back(j);
             }
@@ -3564,6 +3580,34 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
         if (pushed && !hit.empty()) {
             push = Vec3(0.0f);
             continue;
+        }
+        // Two held by each other too long: the one nearer the end of its
+        // way passes through the other (the user's design).
+        if (hit.empty()) {
+            hold.since.reset();
+            hold.by.reset();
+        } else {
+            hold.since = hold.since.value_or(m_monsterTicks);
+            hold.by = hit.front();
+            const auto stuck = [this](std::size_t k) {
+                constexpr std::int64_t kTooLong = 128; // a second
+                return k < m_monsterHolds.size() && m_monsterHolds[k].since &&
+                       m_monsterTicks - *m_monsterHolds[k].since >= kTooLong;
+            };
+            const auto left = [&](std::size_t k) {
+                const Vec3 end = wayLeft(k) ? m_ways[k].goal : party;
+                return glm::length(end - placeOf((*here)[k]));
+            };
+            if (stuck(i)) {
+                for (const auto j : hit) {
+                    if (stuck(j) && m_monsterHolds[j].by == i &&
+                        (left(i) < left(j) || (left(i) == left(j) && i < j))) {
+                        hold.passing = j;
+                        std::erase(hit, j);
+                        break;
+                    }
+                }
+            }
         }
         // A hostile one going at the party, not yet within its blow, shoves
         // those nearer it on before it, slowed (the user's design); else it
@@ -3628,9 +3672,42 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             }
             continue;
         }
+        // Standing in others as rubber gives, it eases out of them as it
+        // walks (but out of the one it passes).
+        if (!pushed) {
+            constexpr float kEase = 64.0f; // units a second
+            Vec2 out(0.0f);
+            for (std::size_t j = 0; j < here->size(); ++j) {
+                const auto& other = (*here)[j];
+                const Vec2 apart = Vec2(to) - Vec2(placeOf(other));
+                const float reach = radius + static_cast<float>(other.radius);
+                const float distance = glm::length(apart);
+                const Vec3 base = placeOf(other);
+                if (j != i && j != hold.passing && solid(j) && distance > 0.0f && distance < reach &&
+                    base.z < to.z + height && to.z < base.z + static_cast<float>(other.height)) {
+                    out += apart / distance * (reach - distance);
+                }
+            }
+            const float length = glm::length(out);
+            if (length > 0.0f) {
+                const Vec3 ease(out * (std::min(length, kEase * seconds) / length), 0.0f);
+                to = map != nullptr
+                         ? m_collider.slide(to, ease, radius, height)
+                         : m_collider.pushOut(to + ease, radius, height, climb, /*withMovers=*/false);
+            }
+        }
+        hold.since.reset();
         // Outdoors: not in under a ceiling lower than it, nor into a floor
         // higher than its step, nor through a face.
         if (map == nullptr && wayShut(from, to, height, climb)) {
+            continue;
+        }
+        // Indoors, given as rubber, through no face at its middle either,
+        // between the whole units the map keeps (where its narrower balls
+        // are thinnest a leaning cave wall's edge could get in).
+        const Vec3 middle(0.0f, 0.0f, height / 2.0f);
+        if (map != nullptr && radius > movement.radius &&
+            !m_collider.clear(glm::round(from) + middle, glm::round(to) + middle)) {
             continue;
         }
         // Along a wall it was pushed off: it goes on the way it went.
@@ -8304,14 +8381,27 @@ std::optional<Vec3> World::stepOf(std::size_t index, Vec3 from, Vec2 to, bool up
     }
     next.z = *ground;
     // Out of the walls and decorations near it; far out, there is no room.
-    Vec3 out = m_collider.pushOut(next, radius, height, climb, /*withMovers=*/false);
-    if (land == nullptr) {
-        // Its body slides into those, over the floor's slopes between.
-        constexpr float kOverHead = 32.0f;
-        out = m_collider.outOfCylinders(out, radius, height + kOverHead);
+    const auto outOf = [&](float body) {
+        Vec3 out = m_collider.pushOut(next, body, height, climb, /*withMovers=*/false);
+        if (land == nullptr) {
+            // Its body slides into those, over the floor's slopes between.
+            constexpr float kOverHead = 32.0f;
+            out = m_collider.outOfCylinders(out, body, height + kOverHead);
+        }
+        return out;
+    };
+    const auto tooFar = [&](Vec3 out) {
+        return glm::length(Vec2(out) - to) > glm::length(to - Vec2(from)) / 2.0f;
+    };
+    Vec3 out = outOf(radius);
+    // Indoors where its whole body has no room, it gives down to the
+    // party's radius as it walks (Collider::squeeze): a way goes there too,
+    // elsewhere by its whole body, as it walks.
+    if (tooFar(out) && land == nullptr && m_partyRadius > 0.0f && m_partyRadius < radius) {
+        out = outOf(m_partyRadius);
     }
     if (out != next) {
-        if (glm::length(Vec2(out) - to) > glm::length(to - Vec2(from)) / 2.0f) {
+        if (tooFar(out)) {
             return std::nullopt;
         }
         ground = groundAt(out);
