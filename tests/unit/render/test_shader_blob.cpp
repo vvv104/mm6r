@@ -8,6 +8,7 @@
 #include <vector>
 
 using mm6r::render::findShader;
+using mm6r::render::fireShadowDrawUniformBytes;
 using mm6r::render::uniformBytes;
 using mm6r::render::worldDrawUniformBytes;
 using mm6r::shaders::Blob;
@@ -62,18 +63,23 @@ TEST_CASE("render: uniformBytes reads the bytes of a shader's uniforms") {
     CHECK_FALSE(uniformBytes(other).has_value());
 }
 
-TEST_CASE("render: a draw of the world keeps within what bgfx's Vulkan holds of a frame's uniforms") {
+TEST_CASE("render: the draws of a frame keep within what bgfx's Vulkan holds of their uniforms") {
     // bgfx 1.129's Vulkan keeps 128 bytes of uniforms for each of its 65535
     // draws of a frame, in one buffer it does not check (renderer_vk.cpp), and
     // writes each draw's uniforms of both shaders there, each at a multiple of
     // the card's alignment (at most 256). The fires' matrices of each side,
     // 6 KB of each draw, crashed it outdoors at under 900 draws (New Sorpigal
     // at night drew 1463 times, F12); the frame's arrays of lights, 3.3 KB of
-    // each, in a dungeon, at over 2500 (frame_data.h holds them now). 6144
-    // keeps room over that.
+    // each, in a dungeon, at over 2500 (frame_data.h holds them now); there
+    // too, as a fireball flew, the casters of the fires' shadows, drawn into
+    // up to 96 sides, with bgfx's array of 32 model matrices, 2 KB of each.
+    // 4096 draws of the world and 8000 of the casters keep room over that.
     constexpr std::size_t kFrameBytes = std::size_t{128} * 65535;
-    constexpr std::size_t kDraws = 6144;
-    const auto bytes = worldDrawUniformBytes("spirv");
-    REQUIRE(bytes.has_value());
-    CHECK(*bytes * kDraws <= kFrameBytes);
+    constexpr std::size_t kWorldDraws = 4096;
+    constexpr std::size_t kCasterDraws = 8000;
+    const auto world = worldDrawUniformBytes("spirv");
+    const auto caster = fireShadowDrawUniformBytes("spirv");
+    REQUIRE(world.has_value());
+    REQUIRE(caster.has_value());
+    CHECK((*world * kWorldDraws) + (*caster * kCasterDraws) <= kFrameBytes);
 }

@@ -1,5 +1,6 @@
 #include "mm6r/render/shader_blob.h"
 
+#include "mm6r/shaders/fireshadow.h"
 #include "mm6r/shaders/world.h"
 
 namespace mm6r::render {
@@ -92,13 +93,26 @@ std::optional<std::uint16_t> uniformBytes(std::span<const std::uint8_t> shader) 
     return static_cast<std::uint16_t>(bytes);
 }
 
-std::optional<std::size_t> worldDrawUniformBytes(std::string_view profile) {
-    const auto vertex = uniformBytes(findShader(shaders::kShader_vs_world, profile));
-    const auto fragment = uniformBytes(findShader(shaders::kShader_fs_world, profile));
+namespace {
+
+std::optional<std::size_t> drawUniformBytes(const shaders::Blob* vertexTable, const shaders::Blob* fragmentTable,
+                                            std::string_view profile) {
+    const auto vertex = uniformBytes(findShader(vertexTable, profile));
+    const auto fragment = uniformBytes(findShader(fragmentTable, profile));
     if (!vertex || !fragment) {
         return std::nullopt;
     }
     return aligned(*vertex) + aligned(*fragment);
+}
+
+} // namespace
+
+std::optional<std::size_t> worldDrawUniformBytes(std::string_view profile) {
+    return drawUniformBytes(shaders::kShader_vs_world, shaders::kShader_fs_world, profile);
+}
+
+std::optional<std::size_t> fireShadowDrawUniformBytes(std::string_view profile) {
+    return drawUniformBytes(shaders::kShader_vs_fireshadow, shaders::kShader_fs_fireshadow, profile);
 }
 
 } // namespace mm6r::render

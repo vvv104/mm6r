@@ -34,4 +34,7 @@ namespace mm6r::render {
 // profile.
 [[nodiscard]] std::optional<std::size_t> worldDrawUniformBytes(std::string_view profile);
 
+// The same of a draw of what casts the fires' shadows (shaders/fireshadow).
+[[nodiscard]] std::optional<std::size_t> fireShadowDrawUniformBytes(std::string_view profile);
+
 } // namespace mm6r::render
