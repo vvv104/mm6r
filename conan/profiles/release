@@ -6,3 +6,9 @@ compiler.cppstd=20
 
 [conf]
 tools.cmake.cmaketoolchain:generator=Ninja
+# bgfx's Vulkan takes its descriptor sets from one pool of 1024 for each frame
+# of this latency and does not check that it got one: past the pool the driver
+# is handed a null set and crashes (bgfx 1.129). A larger latency gives a
+# larger pool; the game itself asks for 3 frames (Renderer::create).
+bgfx/*:tools.build:cxxflags=["-DBGFX_CONFIG_MAX_FRAME_LATENCY=16"]
+bgfx/*:tools.info.package_id:confs=["tools.build:cxxflags"]

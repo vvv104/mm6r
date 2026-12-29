@@ -124,6 +124,41 @@ std::string timeText(const std::tm& when) {
                        when.tm_mday, when.tm_hour, when.tm_min, when.tm_sec);
 }
 
+#if defined(_WIN32)
+
+std::wstring wide(const std::string& text) {
+    const int length =
+        MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    std::wstring result(static_cast<std::size_t>(std::max(length, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(), length);
+    return result;
+}
+
+// Puts the program's own windows out of the way of the message: a full
+// screen game window would stay over it, the picture only frozen. Async, for
+// the thread that owns them may be waiting on the one that crashed.
+BOOL CALLBACK minimizeOwn(HWND window, LPARAM /*unused*/) {
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (process == GetCurrentProcessId() && IsWindowVisible(window) != 0) {
+        ShowWindowAsync(window, SW_MINIMIZE);
+    }
+    return TRUE;
+}
+
+#endif
+
+// Says the message over everything else on the screen.
+void tell(const std::string& title, const std::string& message) {
+#if defined(_WIN32)
+    EnumWindows(minimizeOwn, 0);
+    MessageBoxW(nullptr, wide(message).c_str(), wide(title).c_str(),
+                MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+#else
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), nullptr);
+#endif
+}
+
 // Writes the report and says where; once, whatever crashes after.
 void report(const std::string& what, std::vector<std::string> stack) {
     auto& own = state();
@@ -172,7 +207,7 @@ void report(const std::string& what, std::vector<std::string> stack) {
     }
     const auto message =
         written.empty() ? replaced(own.words.unsaved, text) : replaced(own.words.saved, utf8(written));
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, own.words.title.c_str(), message.c_str(), nullptr);
+    tell(own.words.title, message);
 }
 
 [[noreturn]] void reportAndEnd(const std::string& what, std::vector<std::string> stack) {

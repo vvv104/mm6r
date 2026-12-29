@@ -226,6 +226,10 @@ bool initBgfx(bgfx::RendererType::Enum backend, const platform::NativeWindow& na
     init.resolution.width = static_cast<u32>(size.x);
     init.resolution.height = static_cast<u32>(size.y);
     init.resolution.reset = kResetFlags;
+    // bgfx's own default. bgfx is built with a latency of 16 for the sake of
+    // its Vulkan descriptor sets (conan/profiles); asked for no number, it
+    // would keep that many frames in flight.
+    init.resolution.maxFrameLatency = 3;
     init.callback = &callback();
     return bgfx::init(init);
 }
