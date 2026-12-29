@@ -191,6 +191,10 @@ struct WindowDesc {
     // a window it is not (`size` stays its size as a window).
     bool fullscreen = false;
     bool maximized = false;
+    // Off the screen until `show`: the game makes its graphics first, for
+    // with Vulkan the driver takes a full screen window off the screen while
+    // it makes its device, and the desktop showed for a moment.
+    bool hidden = false;
 };
 
 class Window {
@@ -228,6 +232,9 @@ public:
 
     // Takes it off the screen (the game closing).
     void hide() const;
+
+    // Puts a window made hidden on the screen.
+    void show() const;
 
     // Whether it is full screen or maximized now, and its size as `create`
     // takes it with `inPixels` (unscaled).

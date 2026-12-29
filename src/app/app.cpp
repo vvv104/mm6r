@@ -484,7 +484,8 @@ int play(const Arguments& args) {
                                             .size = display.window,
                                             .inPixels = true,
                                             .fullscreen = display.fullscreen,
-                                            .maximized = display.maximized});
+                                            .maximized = display.maximized,
+                                            .hidden = true});
     if (!window) {
         return fail(window.error());
     }
@@ -503,6 +504,7 @@ int play(const Arguments& args) {
     if (!renderer) {
         return fail(renderer.error());
     }
+    window.value()->show(); // made hidden until the graphics are there
     platform::setCrashNote(
         "graphics", std::format("{}, {}", render::Renderer::backendName(), render::Renderer::cardName()));
     {

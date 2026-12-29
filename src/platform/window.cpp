@@ -35,6 +35,9 @@ Result<std::unique_ptr<Window>> Window::create(const WindowDesc& desc) {
     if (desc.maximized) {
         flags |= SDL_WINDOW_MAXIMIZED;
     }
+    if (desc.hidden) {
+        flags |= SDL_WINDOW_HIDDEN;
+    }
     SDL_Window* window = SDL_CreateWindow(desc.title.c_str(), desc.size.x, desc.size.y, flags);
     if (window == nullptr) {
         return makeError("SDL_CreateWindow failed", SDL_GetError());
@@ -545,6 +548,10 @@ void Window::setFullscreen(bool fullscreen) const {
 
 void Window::hide() const {
     SDL_HideWindow(m_window);
+}
+
+void Window::show() const {
+    SDL_ShowWindow(m_window);
 }
 
 bool Window::fullscreen() const {
