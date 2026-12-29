@@ -181,6 +181,7 @@ add_executable(mm6r_tests
     unit/platform/test_events.cpp
     unit/render/test_draw_series.cpp
     unit/render/test_gpu_times.cpp
+    unit/render/test_frame_data.cpp
     unit/render/test_fire_shadows.cpp
     unit/render/test_graphics_api.cpp
     unit/render/test_camera.cpp

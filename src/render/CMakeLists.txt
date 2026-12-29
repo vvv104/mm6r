@@ -17,6 +17,7 @@ mm6r_add_module(render
         fire_effects.cpp
         fire_shadows.cpp
         gpu_times.cpp
+        frame_data.cpp
         graphics_api.cpp
         renderer.cpp
         outdoor_background.cpp

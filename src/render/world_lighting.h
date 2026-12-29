@@ -2,12 +2,14 @@
 
 // Internal: the lighting uniforms of the world shader (shaders/world).
 
+#include "mm6r/render/frame_data.h"
 #include "mm6r/render/indoor_scene.h"
 
 #include <bgfx/bgfx.h>
 
 #include <algorithm>
 #include <array>
+#include <optional>
 
 namespace mm6r::render {
 
@@ -17,13 +19,10 @@ class LightingUniforms {
 public:
     LightingUniforms()
         : m_lighting(bgfx::createUniform("u_lighting", bgfx::UniformType::Vec4)),
-          m_lights(bgfx::createUniform("u_lights", bgfx::UniformType::Vec4, static_cast<u16>(kMaxLights))),
-          m_brightness(bgfx::createUniform("u_lightBrightness", bgfx::UniformType::Vec4,
-                                           static_cast<u16>(kMaxLights))),
-          m_fireLights(
-              bgfx::createUniform("u_fireLights", bgfx::UniformType::Vec4, static_cast<u16>(kMaxFireLights))),
-          m_fireColours(bgfx::createUniform("u_fireColours", bgfx::UniformType::Vec4,
-                                            static_cast<u16>(kMaxFireLights))),
+          m_frameData(bgfx::createTexture2D(static_cast<u16>(kFrameDataTexels), 1, false, 1,
+                                            bgfx::TextureFormat::RGBA32F,
+                                            BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP)),
+          m_frameDataSampler(bgfx::createUniform("s_frameData", bgfx::UniformType::Sampler)),
           m_fireCount(bgfx::createUniform("u_fireCount", bgfx::UniformType::Vec4)),
           m_fireShadow(bgfx::createUniform("u_fireShadow", bgfx::UniformType::Vec4)),
           m_firePoint(bgfx::createUniform("u_firePoint", bgfx::UniformType::Vec4)),
@@ -39,8 +38,6 @@ public:
           m_reachWave(bgfx::createUniform("u_reachWave", bgfx::UniformType::Vec4)),
           m_shadow(bgfx::createUniform("u_shadow", bgfx::UniformType::Vec4)),
           m_shadowTexel(bgfx::createUniform("u_shadowTexel", bgfx::UniformType::Vec4)),
-          m_shadowMatrices(
-              bgfx::createUniform("u_shadowMtx", bgfx::UniformType::Mat4, static_cast<u16>(kShadowCascades))),
           m_shadowPoint(bgfx::createUniform("u_shadowPoint", bgfx::UniformType::Vec4)),
           m_shade(bgfx::createUniform("u_shade", bgfx::UniformType::Vec4)),
           m_cloudPlane(bgfx::createUniform("u_skyPlane", bgfx::UniformType::Vec4)),
@@ -56,7 +53,6 @@ public:
           m_waveTurns(bgfx::createUniform("u_waveTurns", bgfx::UniformType::Vec4)),
           m_splashes(
               bgfx::createUniform("u_splashes", bgfx::UniformType::Vec4, static_cast<u16>(kMaxSplashes))),
-          m_drops(bgfx::createUniform("u_drops", bgfx::UniformType::Vec4, static_cast<u16>(kMaxDrops))),
           m_waveSampler(bgfx::createUniform("s_waves", bgfx::UniformType::Sampler)),
           m_clip(bgfx::createUniform("u_clip", bgfx::UniformType::Vec4)),
           m_reflect(bgfx::createUniform("u_reflect", bgfx::UniformType::Vec4)),
@@ -77,7 +73,6 @@ public:
         bgfx::destroy(m_reflect);
         bgfx::destroy(m_clip);
         bgfx::destroy(m_waveSampler);
-        bgfx::destroy(m_drops);
         bgfx::destroy(m_splashes);
         bgfx::destroy(m_waveTurns);
         bgfx::destroy(m_waves);
@@ -92,7 +87,6 @@ public:
         bgfx::destroy(m_cloudPlane);
         bgfx::destroy(m_shade);
         bgfx::destroy(m_shadowPoint);
-        bgfx::destroy(m_shadowMatrices);
         bgfx::destroy(m_shadowTexel);
         bgfx::destroy(m_shadow);
         bgfx::destroy(m_reachWave);
@@ -108,10 +102,8 @@ public:
         bgfx::destroy(m_firePoint);
         bgfx::destroy(m_fireShadow);
         bgfx::destroy(m_fireCount);
-        bgfx::destroy(m_fireColours);
-        bgfx::destroy(m_fireLights);
-        bgfx::destroy(m_brightness);
-        bgfx::destroy(m_lights);
+        bgfx::destroy(m_frameDataSampler);
+        bgfx::destroy(m_frameData);
         bgfx::destroy(m_lighting);
     }
     LightingUniforms(const LightingUniforms&) = delete;
@@ -125,18 +117,17 @@ public:
     // stillWater) lies still, rings spreading on it from drops.
     void set(const IndoorLighting& lighting, bool water = false, bool terrain = false,
              bool falling = false) const {
-        const std::size_t count = lighting.enabled ? std::min(lighting.lights.size(), kMaxLights) : 0;
-        std::array<float, 4 * kMaxLights> positions{};
-        std::array<float, 4 * kMaxLights> brightness{};
-        for (std::size_t i = 0; i < count; ++i) {
-            const auto& light = lighting.lights[i];
-            positions[(4 * i) + 0] = light.position.x;
-            positions[(4 * i) + 1] = light.position.y;
-            positions[(4 * i) + 2] = light.position.z;
-            positions[(4 * i) + 3] = light.radius;
-            brightness[4 * i] = std::max(light.brightness, 0.0f);
-            brightness[(4 * i) + 1] = light.listed ? static_cast<float>(light.sector) + 1.0f : 0.0f;
+        // The arrays of the frame, sent when they change: a texture holds one
+        // content a frame, so every draw of a frame is lit by the same lights.
+        if (const auto data = frameData(lighting)) {
+            if (data != m_sent) {
+                bgfx::updateTexture2D(m_frameData, 0, 0, 0, 0, static_cast<u16>(kFrameDataTexels), 1,
+                                      bgfx::copy(data->data(), static_cast<u32>(sizeof(FrameData))));
+                m_sent = data;
+            }
+            bgfx::setTexture(kFrameDataStage, m_frameDataSampler, m_frameData);
         }
+        const std::size_t count = lighting.enabled ? std::min(lighting.lights.size(), kMaxLights) : 0;
         const std::array<float, 4> parameters{static_cast<float>(count), lighting.enabled ? 1.0f : 0.0f,
                                               assets::kFullDarknessDepth * lighting.reach,
                                               lighting.uniformDarkness};
@@ -144,24 +135,8 @@ public:
         const bool sprite = lighting.firePoint.w > 0.0f;
         const std::size_t fires =
             lighting.enabled || sprite ? std::min(lighting.fires.size(), kMaxFireLights) : 0;
-        std::array<float, 4 * kMaxFireLights> firePlaces{};
-        std::array<float, 4 * kMaxFireLights> fireColours{};
-        for (std::size_t i = 0; i < fires; ++i) {
-            const auto& fire = lighting.fires[i];
-            firePlaces[(4 * i) + 0] = fire.position.x;
-            firePlaces[(4 * i) + 1] = fire.position.y;
-            firePlaces[(4 * i) + 2] = fire.position.z;
-            firePlaces[(4 * i) + 3] = fire.radius;
-            fireColours[(4 * i) + 0] = fire.colour.x;
-            fireColours[(4 * i) + 1] = fire.colour.y;
-            fireColours[(4 * i) + 2] = fire.colour.z;
-        }
         const std::array<float, 4> fireCount{static_cast<float>(fires), 0.0f, 0.0f, 0.0f};
         bgfx::setUniform(m_fireCount, fireCount.data());
-        if (fires > 0) {
-            bgfx::setUniform(m_fireLights, firePlaces.data(), static_cast<u16>(kMaxFireLights));
-            bgfx::setUniform(m_fireColours, fireColours.data(), static_cast<u16>(kMaxFireLights));
-        }
         const auto& fireShadows = lighting.fireShadows;
         const std::size_t shadowed =
             fireShadows.texture != 0xFFFF ? std::min({fireShadows.count, fires, kShadowedFires}) : 0;
@@ -221,7 +196,6 @@ public:
             const std::array<float, 4> texel{shadows.texel[0], shadows.texel[1], shadows.texel[2],
                                              shadows.texel[3]};
             bgfx::setUniform(m_shadowTexel, texel.data());
-            bgfx::setUniform(m_shadowMatrices, shadows.lookup.data(), static_cast<u16>(kShadowCascades));
             for (std::size_t i = 0; i < kShadowCascades; ++i) {
                 bgfx::setTexture(static_cast<u8>(kFirstShadowStage + i), m_shadowSamplers[i],
                                  bgfx::TextureHandle{shadows.textures[i]});
@@ -280,25 +254,19 @@ public:
         if (still && !waves && !fountain) {
             const std::array<float, 4> eye{lighting.eye.x, lighting.eye.y, lighting.eye.z, 1.0f};
             bgfx::setUniform(m_eye, eye.data());
-            bgfx::setUniform(m_drops, lighting.drops.data(), static_cast<u16>(kMaxDrops));
         }
         if (waves || washed || fountain) {
             const auto& own = lighting.waterColour;
             const std::array<float, 4> waterColour{own.r, own.g, own.b, 0.0f};
             bgfx::setUniform(m_waterColour, waterColour.data());
         }
-        if (count > 0) {
-            bgfx::setUniform(m_lights, positions.data(), static_cast<u16>(count));
-            bgfx::setUniform(m_brightness, brightness.data(), static_cast<u16>(count));
-        }
     }
 
 private:
     bgfx::UniformHandle m_lighting;
-    bgfx::UniformHandle m_lights;
-    bgfx::UniformHandle m_brightness;
-    bgfx::UniformHandle m_fireLights;
-    bgfx::UniformHandle m_fireColours;
+    bgfx::TextureHandle m_frameData;
+    bgfx::UniformHandle m_frameDataSampler;
+    mutable std::optional<FrameData> m_sent; // what m_frameData holds
     bgfx::UniformHandle m_fireCount;
     bgfx::UniformHandle m_fireShadow;
     bgfx::UniformHandle m_firePoint;
@@ -314,7 +282,6 @@ private:
     bgfx::UniformHandle m_reachWave;
     bgfx::UniformHandle m_shadow;
     bgfx::UniformHandle m_shadowTexel;
-    bgfx::UniformHandle m_shadowMatrices;
     bgfx::UniformHandle m_shadowPoint;
     bgfx::UniformHandle m_shade;
     bgfx::UniformHandle m_cloudPlane;
@@ -329,7 +296,6 @@ private:
     bgfx::UniformHandle m_waves;
     bgfx::UniformHandle m_waveTurns;
     bgfx::UniformHandle m_splashes;
-    bgfx::UniformHandle m_drops;
     bgfx::UniformHandle m_waveSampler;
     bgfx::UniformHandle m_clip;
     bgfx::UniformHandle m_reflect;
@@ -347,6 +313,8 @@ private:
     static constexpr u8 kWaveStage = 7;
     // The fires' shadows (FireShadows).
     static constexpr u8 kFireShadowStage = 11;
+    // The arrays of the frame (frame_data.sh).
+    static constexpr u8 kFrameDataStage = 13;
 };
 
 } // namespace mm6r::render

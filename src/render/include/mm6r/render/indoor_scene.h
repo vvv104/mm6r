@@ -28,7 +28,7 @@ inline constexpr std::size_t kMaxLights = 32;
 inline constexpr std::size_t kMaxFireLights = 16;
 // The most fountains whose water falls into their pools drawn at once (water.sh).
 inline constexpr std::size_t kMaxSplashes = 8;
-// The most drops falling into still water drawn at once (u_drops).
+// The most drops falling into still water drawn at once (frame_data.h).
 inline constexpr std::size_t kMaxDrops = 32;
 
 // The original's indoor lighting for a draw (assets/indoor_lighting.h).

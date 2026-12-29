@@ -66,11 +66,13 @@ TEST_CASE("render: a draw of the world keeps within what bgfx's Vulkan holds of 
     // bgfx 1.129's Vulkan keeps 128 bytes of uniforms for each of its 65535
     // draws of a frame, in one buffer it does not check (renderer_vk.cpp), and
     // writes each draw's uniforms of both shaders there, each at a multiple of
-    // the card's alignment (at most 256). The busiest view measured drew 1463
-    // times (New Sorpigal at night, F12); 2048 keeps room over it. The fires'
-    // matrices of each side, 6 KB of each draw, crashed it at under 900.
+    // the card's alignment (at most 256). The fires' matrices of each side,
+    // 6 KB of each draw, crashed it outdoors at under 900 draws (New Sorpigal
+    // at night drew 1463 times, F12); the frame's arrays of lights, 3.3 KB of
+    // each, in a dungeon, at over 2500 (frame_data.h holds them now). 6144
+    // keeps room over that.
     constexpr std::size_t kFrameBytes = std::size_t{128} * 65535;
-    constexpr std::size_t kDraws = 2048;
+    constexpr std::size_t kDraws = 6144;
     const auto bytes = worldDrawUniformBytes("spirv");
     REQUIRE(bytes.has_value());
     CHECK(*bytes * kDraws <= kFrameBytes);

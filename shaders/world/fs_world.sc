@@ -26,6 +26,7 @@ $input v_texcoord0, v_world, v_shade, v_face, v_range
 
 #include <bgfx_shader.sh>
 
+#include "frame_data.sh"
 #include "clouds.sh"
 #include "sky.sh"
 #include "still_water.sh"
@@ -69,10 +70,7 @@ uniform vec4 u_color;
 uniform vec4 u_uvOffset; // w: 1 for still water with a bottom of its own (s_bottom)
 uniform vec4 u_lighting;                    // x: light count, y: 1 to light, z: depth of full darkness,
                                             // w: uniform darkness (0 or more) instead of the depth term
-uniform vec4 u_lights[MAX_LIGHTS];          // xyz: position, w: radius
-uniform vec4 u_lightBrightness[MAX_LIGHTS]; // x: brightness 0..31, y: its sector counted from 1 (0: any)
-uniform vec4 u_fireLights[MAX_FIRE_LIGHTS];  // our fires' lights: xyz position, w radius
-uniform vec4 u_fireColours[MAX_FIRE_LIGHTS]; // rgb: their colour as strong as they flicker now
+// The lights, their brightness and our fires' lights and colours: frame_data.sh.
 uniform vec4 u_fireCount;                    // x: how many
 uniform vec4 u_fireShadow;                   // x: how many of the first cast shadows, y: a texel of the atlas,
                                              // z: how far a side sees, w: 1 if the atlas's rows run from the bottom
@@ -88,7 +86,7 @@ uniform vec4 u_reach;                       // xyz: a sphere's centre, w: its ra
 uniform vec4 u_reachWave;                   // x: the seconds its waves run by
 uniform vec4 u_shadow;                      // x: 1 to shade, y: a texel in texture coordinates
 uniform vec4 u_shadowTexel;                 // a texel of each square in map units
-uniform mat4 u_shadowMtx[4];                // from the world to each square's texture and depth
+// From the world to each square's texture and depth: frameShadowMtx (frame_data.sh).
 uniform vec4 u_shadowPoint;                 // xyz: a sprite's point, w: 1 to take its shadow
 uniform vec4 u_shade;                       // rgb: a sprite's tint in the shadow
 uniform vec4 u_clip;                        // x: 1 to draw nothing below the height y (the mirrored world)
@@ -131,7 +129,8 @@ vec2 fireSquare(int i, int side, vec3 seen)
 // itself.
 float fireSeen(int i, vec3 world, vec3 normal)
 {
-	vec3 off = world - u_fireLights[i].xyz;
+	vec4 fire = frameFireLight(i);
+	vec3 off = world - fire.xyz;
 	float away = length(off);
 	vec3 lifted = world - off / max(away, 0.001) * (1.0 + away * 0.01);
 	if (dot(normal, normal) > 0.0001)
@@ -142,11 +141,11 @@ float fireSeen(int i, vec3 world, vec3 normal)
 	// the face it can cross into the next side, and its samples would then
 	// reach past its side's square into the next one's (thin dark lines
 	// along where two sides meet).
-	vec3 seen = lifted - u_fireLights[i].xyz;
+	vec3 seen = lifted - fire.xyz;
 	vec3 size = abs(seen);
 	int side = size.x >= size.y && size.x >= size.z ? (seen.x >= 0.0 ? 0 : 1)
 	         : (size.y >= size.z ? (seen.y >= 0.0 ? 2 : 3) : (seen.z >= 0.0 ? 4 : 5));
-	vec3 at = vec3(fireSquare(i, side, seen), length(seen) / max(u_fireLights[i].w, 12.0));
+	vec3 at = vec3(fireSquare(i, side, seen), length(seen) / max(fire.w, 12.0));
 	float t = u_fireShadow.y * 0.5;
 	float lit = shadow2D(s_fireShadow, vec3(at.xy + vec2(-t, -t), at.z));
 	lit += shadow2D(s_fireShadow, vec3(at.xy + vec2(t, -t), at.z));
@@ -173,11 +172,12 @@ vec4 fireLight(vec3 world, vec3 normal, float reach)
 		{
 			break;
 		}
-		vec3 towards = u_fireLights[i].xyz - world;
+		vec4 fire = frameFireLight(i);
+		vec3 towards = fire.xyz - world;
 		float away = length(towards);
-		if (away < u_fireLights[i].w)
+		if (away < fire.w)
 		{
-			float fall = 1.0 - away / u_fireLights[i].w;
+			float fall = 1.0 - away / fire.w;
 			float facing = length2 > 0.0001 ? max(dot(normal * inversesqrt(length2), towards / max(away, 0.001)), 0.0) : 0.5;
 			if (facing > 0.0 && float(i) < u_fireShadow.x)
 			{
@@ -185,7 +185,7 @@ vec4 fireLight(vec3 world, vec3 normal, float reach)
 				facing *= seen;
 				dark = max(dark, sqrt(fall) * (1.0 - seen));
 			}
-			sum += u_fireColours[i].rgb * (fall * fall * facing);
+			sum += frameFireColour(i).rgb * (fall * fall * facing);
 		}
 	}
 	return vec4(sum, dark);
@@ -225,22 +225,22 @@ float sunlit(vec3 world, vec3 normal)
 	vec3 n = dot(normal, normal) > 0.0001 ? normalize(normal) : vec3_splat(0.0);
 	vec3 towards = u_daylight.xyz;
 	float d = u_shadow.y;
-	vec4 at = mul(u_shadowMtx[0], vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.x, 1.0));
+	vec4 at = mul(frameShadowMtx(0), vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.x, 1.0));
 	if (withinSquare(at))
 	{
 		return SHADOW_TAPS(s_shadow0, at, d);
 	}
-	at = mul(u_shadowMtx[1], vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.y, 1.0));
+	at = mul(frameShadowMtx(1), vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.y, 1.0));
 	if (withinSquare(at))
 	{
 		return SHADOW_TAPS(s_shadow1, at, d);
 	}
-	at = mul(u_shadowMtx[2], vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.z, 1.0));
+	at = mul(frameShadowMtx(2), vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.z, 1.0));
 	if (withinSquare(at))
 	{
 		return SHADOW_TAPS(s_shadow2, at, d);
 	}
-	at = mul(u_shadowMtx[3], vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.w, 1.0));
+	at = mul(frameShadowMtx(3), vec4(world + (n * 1.5 + towards * 1.5) * u_shadowTexel.w, 1.0));
 	if (withinSquare(at))
 	{
 		return SHADOW_TAPS(s_shadow3, at, d);
@@ -382,16 +382,18 @@ void main()
 			{
 				break;
 			}
-			bool otherSector = v_face.w > 0.5 && u_lightBrightness[i].y > 0.5 &&
-			                   abs(v_face.w - u_lightBrightness[i].y) > 0.5;
+			vec4 light = frameLight(i);
+			vec4 brightness = frameBrightness(i);
+			bool otherSector = v_face.w > 0.5 && brightness.y > 0.5 &&
+			                   abs(v_face.w - brightness.y) > 0.5;
 			// In front of the plane or on it, as the exe (0x493a90): a light
 			// on a wall's plane (a torch on it) lights it; a unit of slack,
 			// else the point's rounding draws stripes of light and dark.
-			bool behind = dot(v_face.xyz, u_lights[i].xyz - v_world) < -1.0;
-			float distanceToLight = distance(v_world, u_lights[i].xyz);
-			if (!otherSector && !behind && distanceToLight < u_lights[i].w)
+			bool behind = dot(v_face.xyz, light.xyz - v_world) < -1.0;
+			float distanceToLight = distance(v_world, light.xyz);
+			if (!otherSector && !behind && distanceToLight < light.w)
 			{
-				level = min(level, 31.0 - u_lightBrightness[i].x * (1.0 - distanceToLight / u_lights[i].w));
+				level = min(level, 31.0 - brightness.x * (1.0 - distanceToLight / light.w));
 			}
 		}
 		float near = clamp((31.0 - level) / 31.0, 0.0, 1.0);

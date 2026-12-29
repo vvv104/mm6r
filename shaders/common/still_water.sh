@@ -5,11 +5,13 @@
 // the user's design): no waves; the surface sways a little, slow and broad,
 // and now and then a drop falls into it and rings spread from where it fell,
 // fading as they widen. The drops fall within the pools only, where the
-// program puts them (assets::stillDrops, u_drops), with the rings stirred
+// program puts them (assets::stillDrops, frameDrop), with the rings stirred
 // under a fireball flying low over the water or by it.
 
+#include "frame_data.sh"
+
+// frameDrop(i): xy where a drop fell, z how long ago (seconds; below 0: none), w how strong.
 #define STILL_DROPS 32
-uniform vec4 u_drops[STILL_DROPS]; // xy where a drop fell, z how long ago (seconds; below 0: none), w how strong
 
 // How fast a ring widens (map units a second) and how long between its crests.
 #define STILL_SPEED 90.0
@@ -24,12 +26,13 @@ vec3 stillWater(vec2 at, float seconds)
 	float glint = 0.0;
 	for (int i = 0; i < STILL_DROPS; ++i)
 	{
-		float age = u_drops[i].z;
+		vec4 drop = frameDrop(i);
+		float age = drop.z;
 		if (age < 0.0)
 		{
 			continue;
 		}
-		vec2 off = at - u_drops[i].xy;
+		vec2 off = at - drop.xy;
 		float d = length(off);
 		float x = d - age * STILL_SPEED;
 		if (x > 30.0 || x < -150.0 || d < 0.001)
@@ -38,7 +41,7 @@ vec3 stillWater(vec2 at, float seconds)
 		}
 		// A train of crests behind the front, the rings fading as they go.
 		float train = exp(-x * x / 2400.0);
-		float fade = exp(-age * 0.8) * smoothstep(0.0, 0.15, age) * 80.0 / (80.0 + d) * u_drops[i].w;
+		float fade = exp(-age * 0.8) * smoothstep(0.0, 0.15, age) * 80.0 / (80.0 + d) * drop.w;
 		lean += (off / d) * cos(x * STILL_CRESTS) * train * fade * 1.2;
 		glint += max(sin(x * STILL_CRESTS), 0.0) * train * fade * 0.5;
 	}

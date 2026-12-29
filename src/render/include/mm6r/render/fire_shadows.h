@@ -17,7 +17,7 @@ inline constexpr std::size_t kFireShadowSides = 6;
 
 // How far a fire's shadows reach for a light reaching `radius`: what the
 // atlas keeps is the distance from the fire as a share of it (the world
-// shader's u_fireLights w, worked out alike).
+// shader's frameFireLight w, worked out alike).
 [[nodiscard]] inline float fireShadowReach(float radius) {
     return radius > 12.0f ? radius : 12.0f;
 }
