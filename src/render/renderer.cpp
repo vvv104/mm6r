@@ -362,6 +362,14 @@ void Renderer::setGameRect(IVec2 origin, IVec2 size) {
 }
 
 void Renderer::resize(IVec2 pixelSize) {
+    // Each reset makes the swap chain anew, and with Vulkan the full screen
+    // window blinks to the desktop: none for a size that did not change (the
+    // window gives one such as it goes full screen at the start).
+    if (pixelSize == m_size) {
+        return;
+    }
+    core::logger("render")->info("window resized: {}x{} to {}x{}", m_size.x, m_size.y, pixelSize.x,
+                                 pixelSize.y);
     m_size = pixelSize;
     m_gameOrigin = IVec2(0);
     m_gameSize = pixelSize;
