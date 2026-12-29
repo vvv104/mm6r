@@ -169,7 +169,8 @@ void ImGuiLayer::render() {
     bgfx::setViewRect(kImGuiView, 0, 0, static_cast<u16>(width), static_cast<u16>(height));
     bgfx::setViewTransform(kImGuiView, nullptr, glm::value_ptr(projection));
 
-    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_MSAA |
+    // No alpha into the window (Renderer's scene copy says why).
+    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
                            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
     for (const ImDrawList* list : data->CmdLists) {
         const auto vertexCount = static_cast<u32>(list->VtxBuffer.Size);

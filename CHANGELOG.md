@@ -73,6 +73,8 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
   the original's, so that both games still read each other's saves.
 - No console window beside the game.
 - The game no longer crashes with Vulkan on a busy map (found by berilevi).
+- With Vulkan, the edges of trees and of the interface no longer show the
+  window under the game.
 - The message of a crash comes over the game, not behind its frozen
   picture.
 

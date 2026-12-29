@@ -219,7 +219,8 @@ void Canvas::draw(const Texture& texture, std::span<const Quad> quads, u32 rgba)
     if (!fillQuads(m_state->layout, quads, rgba, vertices, indices)) {
         return; // out of transient memory this frame
     }
-    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_MSAA |
+    // No alpha into the window (Renderer's scene copy says why).
+    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_MSAA |
                            BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA);
     bgfx::setState(kState);
     bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});

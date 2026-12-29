@@ -106,6 +106,11 @@ void copyScene(IVec2 origin, IVec2 size) {
     bgfx::setViewRect(kSceneCopyView, static_cast<u16>(origin.x), static_cast<u16>(origin.y),
                       static_cast<u16>(size.x), static_cast<u16>(size.y));
     bgfx::setViewTransform(kSceneCopyView, nullptr, glm::value_ptr(projection));
+    // The window keeps an alpha of 1, cleared so and never written: Vulkan's
+    // swap chain gives it to the desktop, which would show what lies under
+    // the game where it is less (bgfx picks a composite alpha that is not
+    // opaque when it can).
+    bgfx::setViewClear(kSceneCopyView, BGFX_CLEAR_COLOR, 0x000000FF, 1.0f, 0);
     bgfx::TransientVertexBuffer vertices;
     bgfx::allocTransientVertexBuffer(&vertices, 6, s.layout);
     // Read upside down where its rows run from the bottom up.
@@ -118,7 +123,7 @@ void copyScene(IVec2 origin, IVec2 size) {
                                          {.x = 1, .y = 1, .u = 1, .v = bottom, .abgr = ~0U},
                                          {.x = 0, .y = 1, .u = 0, .v = bottom, .abgr = ~0U}}};
     std::ranges::copy(corners, reinterpret_cast<Vertex*>(vertices.data));
-    bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
+    bgfx::setState(BGFX_STATE_WRITE_RGB);
     bgfx::setTexture(0, s.sampler, s.colour, BGFX_SAMPLER_POINT);
     bgfx::setVertexBuffer(0, &vertices);
     render::submit(kSceneCopyView, s.copy);
