@@ -1,9 +1,11 @@
 name: CI
 
-# Changes to the documents alone build nothing (docs/en/10-testing.md).
+# Changes to the documents alone build nothing (docs/en/10-testing.md): a
+# push of them to main runs nothing, a pull request of them runs every job,
+# whose steps build nothing, so that the checks main's protection asks for
+# are reported.
 on:
   pull_request:
-    paths-ignore: ["docs/**", "*.md"]
   push:
     branches: [main]
     paths-ignore: ["docs/**", "*.md"]
@@ -69,14 +71,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_main_verified.py
 
+  # Whether a pull request changes more than the documents (`docs/**` and the
+  # `*.md` at the top, as the push's paths-ignore); a push always does.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          code=true
+          if [ "${{ github.event_name }}" = pull_request ] &&
+             [ -z "$(git diff --name-only "$BASE"...HEAD -- . ':(exclude,glob)docs/**' ':(exclude,glob)*.md')" ]; then
+            code=false
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
+
   # The builds run beside the cheap checks, not after them, so that a pull
   # request learns of its builds even with a line badly formatted (main's
   # protection still asks for the checks); the first platform that fails
   # stops the others: a failing run costs minutes, not the whole matrix.
   build:
     name: ${{ matrix.name }}
-    needs: [verified]
-    if: ${{ !cancelled() }}
+    needs: [verified, changes]
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -92,8 +117,10 @@ jobs:
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
-      # Build and test unless the pull request already did.
-      FULL: ${{ needs.verified.outputs.verified != 'true' }}
+      # Build and test unless the pull request already did, or it changes the
+      # documents alone.
+      CODE: ${{ needs.changes.outputs.code }}
+      FULL: ${{ needs.verified.outputs.verified != 'true' && needs.changes.outputs.code == 'true' }}
       # The compiler's cache (sccache, kept in the Actions cache): a run
       # compiles only what changed since the last run of the branch or of main.
       SCCACHE_GHA_ENABLED: "true"
@@ -116,7 +143,7 @@ jobs:
         shell: bash
         run: |
           deps=false
-          if [ "$FULL" = "true" ] || [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; then deps=true; fi
+          if [ "$FULL" = "true" ] || { [ "$CODE" = "true" ] && [ "${{ steps.cache.outputs.cache-hit }}" != "true" ]; }; then deps=true; fi
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
           echo "full=$FULL, dependencies=$deps"
       - uses: actions/setup-python@v5
@@ -167,7 +194,11 @@ jobs:
         id: key
         if: env.FULL == 'true' && runner.os == 'Windows'
         shell: bash
-        run: echo "key=$(python scripts/code_key.py)" >> "$GITHUB_OUTPUT"
+        # The commit the program names in its title, kept with it: a pull
+        # request's run builds GitHub's merge of it, a commit no history keeps.
+        run: |
+          echo "key=$(python scripts/code_key.py)" >> "$GITHUB_OUTPUT"
+          git rev-parse --short=8 HEAD > build/ci/apps/mm6r/commit.txt
       - name: Keep the program
         if: env.FULL == 'true' && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -176,6 +207,7 @@ jobs:
           path: |
             build/ci/apps/mm6r/mm6r.exe
             build/ci/apps/mm6r/mm6r.pdb
+            build/ci/apps/mm6r/commit.txt
           if-no-files-found: error
           retention-days: 90
       # clang-tidy is not run here: it is run by hand before a pull request

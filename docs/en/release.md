@@ -16,6 +16,8 @@ A release is the entire process below, from a green `main` to published packages
    Then CI run by hand on `main` (Actions, CI, Run workflow) is green with macOS AppleClang too.
 4. Only after that — the tag.
 
+GitHub holds `main` to this (its branch protection, set by the owner): nothing reaches it but through a pull request, which merges only by rebase, keeps the history straight, and waits for Repository checks, Windows MSVC, Linux GCC and Linux Clang; macOS AppleClang is not required, its runners being often not to be had, but waited for as the rest. No force push, no deletion of `main`. The owner may pass over it in need.
+
 A tag is never placed on a red or unverified commit. If the tag build fails, the tag is deleted, the fix goes the usual way through a PR, then a new tag with the next `PATCH`.
 
 ## Preparation (feature branch `release/vX.Y.Z`, via PR)
@@ -32,7 +34,7 @@ A tag is never placed on a red or unverified commit. If the tag build fails, the
 - [ ] The tag-triggered release workflow (`.github/workflows/release.yml`) builds nothing and tests nothing again: it takes the `mm6r.exe` that CI built on GitHub's runner for the tag's code and kept (the key of the code, `scripts/code_key.py`, the same for a commit that changed only the changelog or the documents), from a run that passed on every platform, and packs the Windows zip: `scripts/package.py` (ADR-0017: `mm6r.exe` and the MSVC runtime, `mm6r\` with `rules/`, `ui/`, `lang/`, `mm6r-readme.txt`), never on a developer's machine, whose paths the libraries' file names would carry into the program. No such run (code that did not go through CI) — no release: the code goes through a PR first. Linux (AppImage) and macOS (dmg) packages come in M14; until then `scripts/build.sh` makes a `.tar.gz` and a zipped `mm6r.app` by hand (`building.md`).
 - [ ] Package check, in the workflow: `scripts/check_package.py`: no original data (LOD/Smacker signatures, known names), no debug symbols (`.pdb`) and no path of a home directory but the runner's.
 - [ ] The workflow creates the GitHub Release from the tag: the description is the version's section of `CHANGELOG.md`, the zip and `SHA256SUMS` attached.
-- [ ] The workflow keeps the program's PDB, which CI kept with it, in a draft release `symbols-vX.Y.Z` with that `mm6r.exe`: only those who may write to the repository see a draft, it never expires, and it reads the offsets of the version's crash reports (ADR-0019). It is never published (publishing would create the tag `symbols-…`). The program holds only the PDB's name, no path of the build machine (`/PDBALTPATH`).
+- [ ] The workflow keeps the program's PDB, which CI kept with it, in a draft release `symbols-vX.Y.Z` with that `mm6r.exe`, its description naming the commit the program's title names (CI built GitHub's merge of the pull request, a commit no history keeps) and the one the tag is on: only those who may write to the repository see a draft, it never expires, and it reads the offsets of the version's crash reports (ADR-0019). It is never published (publishing would create the tag `symbols-…`). The program holds only the PDB's name, no path of the build machine (`/PDBALTPATH`).
 - [ ] The zip from the release page unpacked into a copy of the game's folder and started.
 
 ## Post-publication check

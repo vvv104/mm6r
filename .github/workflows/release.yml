@@ -92,6 +92,10 @@ jobs:
             echo "CI kept no mm6r.pdb for this code" >&2
             exit 1
           fi
+          # The commit its title names: a pull request's merge, which no
+          # history keeps, so a report naming it is led here.
+          shown=$(cat build/ci/apps/mm6r/commit.txt 2>/dev/null || echo unknown)
+          tagged=$(git rev-parse --short=8 HEAD)
           gh release create "symbols-${GITHUB_REF_NAME}" "${pdb}" build/ci/apps/mm6r/mm6r.exe --draft \
             --title "Symbols of mm6r ${GITHUB_REF_NAME#v}" \
-            --notes "The PDB and the program of ${GITHUB_REF_NAME}, for reading the offsets of its crash reports. A draft: never publish it."
+            --notes "The PDB and the program of ${GITHUB_REF_NAME}, for reading the offsets of its crash reports. The program's title names ${shown} (the commit CI built); the tag is on ${tagged}. A draft: never publish it."
