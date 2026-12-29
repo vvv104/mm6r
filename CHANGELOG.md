@@ -3,7 +3,11 @@
 All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 `0.<milestone>.<patch>`.
 
-## Unreleased
+## 0.9.0-beta.4 — 2026-12-29
+
+The fourth beta inside milestone M9: our own fire with its light and
+shadows, the still water of the dungeons, the page of modifiers, and what a
+crash leaves behind for us to read. Windows only.
 
 ### Our own
 
@@ -91,6 +95,8 @@ All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
   log. Sending it with an issue helps.
 - The frame rate (F12) gives the draw calls of a frame too, and the graphics
   card's time of it by its passes (but under Direct3D 12, only the whole).
+- Started with `--renderer=d3d12`, `d3d11`, `vulkan` or `opengl`, the game
+  draws with that graphics API alone, to see whether a problem is of one.
 
 ## 0.9.0-beta.3 — 2026-12-24
 
