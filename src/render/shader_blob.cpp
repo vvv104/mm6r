@@ -95,8 +95,8 @@ std::optional<std::uint16_t> uniformBytes(std::span<const std::uint8_t> shader) 
 
 namespace {
 
-std::optional<std::size_t> drawUniformBytes(const shaders::Blob* vertexTable, const shaders::Blob* fragmentTable,
-                                            std::string_view profile) {
+std::optional<std::size_t> drawUniformBytes(const shaders::Blob* vertexTable,
+                                            const shaders::Blob* fragmentTable, std::string_view profile) {
     const auto vertex = uniformBytes(findShader(vertexTable, profile));
     const auto fragment = uniformBytes(findShader(fragmentTable, profile));
     if (!vertex || !fragment) {
