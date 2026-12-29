@@ -13,6 +13,18 @@ using mm6r::render::uniformBytes;
 using mm6r::render::worldDrawUniformBytes;
 using mm6r::shaders::Blob;
 
+namespace {
+
+// Vulkan's shaders (SPIR-V) are built where Vulkan is drawn with: not on
+// macOS, whose builds hold Metal's alone (cmake/shaders.cmake).
+#if defined(__APPLE__)
+constexpr bool kNoSpirv = true;
+#else
+constexpr bool kNoSpirv = false;
+#endif
+
+} // namespace
+
 TEST_CASE("render: findShader picks the variant of a profile") {
     static constexpr std::array<std::uint8_t, 3> kDx{1, 2, 3};
     static constexpr std::array<std::uint8_t, 2> kSpirv{4, 5};
@@ -63,7 +75,8 @@ TEST_CASE("render: uniformBytes reads the bytes of a shader's uniforms") {
     CHECK_FALSE(uniformBytes(other).has_value());
 }
 
-TEST_CASE("render: the draws of a frame keep within what bgfx's Vulkan holds of their uniforms") {
+TEST_CASE("render: the draws of a frame keep within what bgfx's Vulkan holds of their uniforms" *
+          doctest::skip(kNoSpirv)) {
     // bgfx 1.129's Vulkan keeps 128 bytes of uniforms for each of its 65535
     // draws of a frame, in one buffer it does not check (renderer_vk.cpp), and
     // writes each draw's uniforms of both shaders there, each at a multiple of
