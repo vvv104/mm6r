@@ -1,5 +1,7 @@
 #include "mm6r/tools/mm6tool.h"
 
+#include "mm6r/assets/asset_catalog.h"
+#include "mm6r/assets/fire_sprites.h"
 #include "mm6r/core/png.h"
 #include "mm6r/data/lod_archive.h"
 #include "mm6r/data/lod_image.h"
@@ -10,12 +12,16 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <map>
 #include <optional>
 #include <ostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -36,7 +42,12 @@ constexpr std::string_view kUsage =
     "                                    or a *.vid ready to open: decompressed, pictures as\n"
     "                                    PNG, palettes as ACT, sounds as WAV, videos as SMK\n"
     "  inventory <game dir> [<out dir>]  describe every entry of <game dir>/data/*.lod\n"
-    "                                    into inventory.json and inventory.csv\n";
+    "                                    into inventory.json and inventory.csv\n"
+    "  fire-cut <game dir> <group> <top> <out.png> [<glow>]\n"
+    "                                    a sprite group's frames over what is left of\n"
+    "                                    each once its flame above row <top> is taken\n"
+    "                                    out (assets::framesWithoutFlame, with <glow>),\n"
+    "                                    4 times as large; magenta where nothing filled it\n";
 
 int usage(std::ostream& err) {
     err << kUsage;
@@ -276,6 +287,99 @@ int inventory(const std::filesystem::path& gameDir, const std::filesystem::path&
     return kExitOk;
 }
 
+// The frames of `group` (view 0) in a row over what framesWithoutFlame
+// leaves of each, kScale times as large, on a dark ground; magenta where a
+// pixel seen in the original was left empty.
+int fireCut(const std::filesystem::path& gameDir, std::string_view group, std::string_view topText,
+            std::string_view glowText, const std::filesystem::path& outPath, std::ostream& out,
+            std::ostream& err) {
+    const auto number = [](std::string_view text) -> std::optional<float> {
+        try {
+            std::size_t used = 0;
+            const float value = std::stof(std::string(text), &used);
+            return used == text.size() ? std::optional<float>(value) : std::nullopt;
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+    };
+    const auto top = number(topText);
+    const auto glow = glowText.empty() ? std::optional<float>(0.0f) : number(glowText);
+    if (!top || !glow) {
+        err << "error: <top> or <glow> is not a number\n";
+        return kExitUsage;
+    }
+    auto catalog = assets::AssetCatalog::open(gameDir);
+    if (!catalog) {
+        return fail(err, catalog.error());
+    }
+    const auto& table = catalog.value().frames();
+    const auto first = table.findGroup(group);
+    if (!first) {
+        err << std::format("error: no sprite group {}\n", group);
+        return kExitFailure;
+    }
+    const auto frames = table.group(*first);
+    std::vector<std::string> names;
+    for (const auto& frame : frames) {
+        auto name = frame.view(0).sprite;
+        if (std::ranges::find(names, name) == names.end()) {
+            names.push_back(std::move(name));
+        }
+    }
+    std::vector<core::Image> originals;
+    for (const auto& name : names) {
+        auto image = catalog.value().sprite(name, frames.front().paletteId);
+        if (!image) {
+            return fail(err, image.error());
+        }
+        originals.push_back(std::move(image).value());
+    }
+    const auto cut = assets::framesWithoutFlame(originals, *top, *glow);
+    if (cut.empty()) {
+        err << "error: the group's pictures differ in size\n";
+        return kExitFailure;
+    }
+    constexpr std::uint32_t kScale = 4;
+    constexpr std::uint32_t kGap = 4;
+    constexpr core::Rgba8 kGround{.r = 40, .g = 40, .b = 60, .a = 255};
+    constexpr core::Rgba8 kLeft{.r = 255, .g = 0, .b = 255, .a = 255};
+    const std::uint32_t w = originals.front().width();
+    const std::uint32_t h = originals.front().height();
+    const auto columns = static_cast<std::uint32_t>(originals.size());
+    core::Image sheet((columns * ((w * kScale) + kGap)) + kGap, (2 * ((h * kScale) + kGap)) + kGap);
+    for (std::uint32_t y = 0; y < sheet.height(); ++y) {
+        for (std::uint32_t x = 0; x < sheet.width(); ++x) {
+            sheet.at(x, y) = kGround;
+        }
+    }
+    for (std::uint32_t c = 0; c < columns; ++c) {
+        for (std::uint32_t row = 0; row < 2; ++row) {
+            for (std::uint32_t y = 0; y < h * kScale; ++y) {
+                for (std::uint32_t x = 0; x < w * kScale; ++x) {
+                    const auto& original = originals[c].at(x / kScale, y / kScale);
+                    const auto& pixel = row == 0 ? original : cut[c].at(x / kScale, y / kScale);
+                    const std::uint32_t sx = kGap + (c * ((w * kScale) + kGap)) + x;
+                    const std::uint32_t sy = kGap + (row * ((h * kScale) + kGap)) + y;
+                    if (row == 1 && pixel.a == 0 && original.a != 0) {
+                        sheet.at(sx, sy) = kLeft;
+                    } else if (pixel.a != 0) {
+                        sheet.at(sx, sy) = pixel;
+                    }
+                }
+            }
+        }
+    }
+    const auto png = core::encodePng(sheet);
+    std::ofstream file(outPath, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+    if (!file) {
+        err << std::format("error: cannot write {}\n", outPath.string());
+        return kExitFailure;
+    }
+    out << std::format("{}: {} frames, {}x{}, written to {}\n", group, columns, w, h, outPath.string());
+    return kExitOk;
+}
+
 } // namespace
 
 int run(std::span<const std::string_view> args, std::ostream& out, std::ostream& err) {
@@ -298,6 +402,10 @@ int run(std::span<const std::string_view> args, std::ostream& out, std::ostream&
     if (command == "inventory" && (args.size() == 2 || args.size() == 3)) {
         const std::filesystem::path outDir = args.size() == 3 ? std::filesystem::path(args[2]) : ".";
         return inventory(std::filesystem::path(args[1]), outDir, out, err);
+    }
+    if (command == "fire-cut" && (args.size() == 5 || args.size() == 6)) {
+        return fireCut(std::filesystem::path(args[1]), args[2], args[3], args.size() == 6 ? args[5] : "",
+                       std::filesystem::path(args[4]), out, err);
     }
     return usage(err);
 }

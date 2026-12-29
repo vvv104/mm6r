@@ -75,6 +75,7 @@ What the overlay draws itself (the portraits' rings and tubes, the round buttons
 | `mm6tool coverage <data> <artpack>` | Replacement percentage by category, list of missing keys |
 | `mm6tool upscale <data> <out> --model <onnx>` | Batch AI upscale of textures as a draft (Real-ESRGAN via ONNX Runtime, optional) |
 | `mm6tool validate-pack <artpack>` | Checks manifest, formats, sizes, presence of clips |
+| `mm6tool fire-cut <data> <group> <top> <out.png> [<glow>]` | A sprite group's frames over what is left of each once its flame above row `top` is cut (`assets::framesWithoutFlame`), 4 times as large, magenta where nothing filled it: to show the user a cut before making it (locally!) |
 
 **Total Commander plugin** (`tools/totalcmd`, Windows): the same archives open as directories, read only. The build makes `mm6r.wcx64` and `mm6r-totalcmd.zip` in `build/<preset>/tools/totalcmd`; opened in Total Commander, the zip installs itself for `.mm6`. The other extensions (`lod`, `snd`, `vid`) are added in Configuration → Options → Plugins → Packer plugins; without that Ctrl+PgDn opens them. Pictures are BMP of 256 colours there, with the original's own palette: their size is known without unpacking them.
 

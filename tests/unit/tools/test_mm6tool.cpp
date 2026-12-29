@@ -57,6 +57,16 @@ TEST_CASE("mm6tool without a command prints usage") {
     CHECK(runTool({"list"}).code == tools::kExitUsage);
 }
 
+TEST_CASE("mm6tool fire-cut takes a row number and a game's folder") {
+    const TempDir dir;
+    const auto bad = runTool({"fire-cut", dir.path().string(), "brzier00", "12x", "out.png"});
+    CHECK(bad.code == tools::kExitUsage);
+    CHECK(bad.err.find("<top>") != std::string::npos);
+    const auto noGame = runTool({"fire-cut", dir.path().string(), "brzier00", "121", "out.png"});
+    CHECK(noGame.code == tools::kExitFailure);
+    CHECK(runTool({"fire-cut", dir.path().string()}).code == tools::kExitUsage);
+}
+
 TEST_CASE("mm6tool list prints every entry") {
     TempDir dir;
     writeArchive(dir);

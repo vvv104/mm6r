@@ -179,10 +179,34 @@ core::Result<std::unique_ptr<SpriteBillboards>> createBillboards(const assets::A
         }
         if (const auto frames = group(flames); !frames.empty()) {
             const auto found = steady != nullptr ? steady->find(sprite) : SteadyFlames::const_iterator{};
-            if (steady != nullptr && found != steady->end() && found->second->top) {
+            if (steady != nullptr && found != steady->end() && found->second->top &&
+                found->second->original) {
+                // In its original's shape: this frame as it is but its own
+                // flame, of which only its heat is left, dim and blurred,
+                // behind ours (the user's choice).
+                constexpr float kGlow = 0.35f;
+                const auto& names = flames->find(sprite)->second;
+                const auto at = static_cast<std::size_t>(std::ranges::find(names, sprite) - names.begin());
+                auto cut = assets::framesWithoutFlame(frames, *found->second->top, kGlow);
+                if (const auto embers = found->second->embers) {
+                    // The embers under the top glowing steadily.
+                    const auto from = static_cast<u32>(*found->second->top);
+                    cut = assets::steadyRows(cut, from, from + static_cast<u32>(*embers));
+                }
+                if (at < cut.size()) {
+                    picture.image = std::move(cut[at]);
+                }
+            } else if (steady != nullptr && found != steady->end() && found->second->top &&
+                       found->second->cut) {
+                // Each frame as it is, everything above the cut taken out.
+                picture.image =
+                    assets::withoutAbove(std::move(picture.image), static_cast<u32>(*found->second->cut));
+            } else if (steady != nullptr && found != steady->end() && found->second->top) {
                 const auto& kind = *found->second;
                 const float middle = kind.x.value_or(static_cast<float>(picture.image.width()) / 2.0f);
-                auto steadyImage = assets::steadyWithoutFlame(frames, *kind.top);
+                // Under the top each frame as it is, or made steady.
+                auto steadyImage =
+                    kind.animated ? picture.image : assets::steadyWithoutFlame(frames, *kind.top);
                 // Under a pot: the pot and its tripod as each frame shows
                 // them, only the flame under it taken out, within the pile.
                 const float reach =
@@ -359,6 +383,7 @@ void MapViewLoad::addSprites() {
         if (!m_view->m_fires.empty() || std::ranges::any_of(lights, &assets::ObjectLight::ball)) {
             if (auto fires = FireEffects::create()) {
                 m_view->m_fireEffects = std::move(fires).value();
+                m_view->m_fireEffects->setShapes(m_view->m_fireShapes);
             } else {
                 core::logger("render")->warn("fire effects: {}", fires.error().message);
             }
@@ -615,7 +640,10 @@ void MapViewLoad::lightFires() {
         assets::FlameSeat seat;
         float height = 0.0f; // of the pictures
         float width = 0.0f;
-        float scale = 0.0f; // map units a pixel
+        float scale = 0.0f;   // map units a pixel
+        int shape = -1;       // m_fireShapes', in its original's shape
+        float highest = 0.0f; // its flame's highest row in any frame
+        float half = 0.0f;    // and how far it goes from the seat's middle
     };
     std::map<std::size_t, std::optional<Seat>> seats; // by group
     for (const auto& sprite : m_view->m_sprites) {
@@ -632,7 +660,8 @@ void MapViewLoad::lightFires() {
         if (fresh) {
             // Each view's pictures, named, and those of view 0 loaded.
             std::vector<core::Image> shown;
-            constexpr int kViews = 5; // 5 to 7 show 3 to 1 mirrored
+            std::vector<std::string> front; // view 0's names, as shown
+            constexpr int kViews = 5;       // 5 to 7 show 3 to 1 mirrored
             for (int view = 0; view < kViews; ++view) {
                 std::vector<std::string> names;
                 for (const auto& frame : group) {
@@ -640,6 +669,9 @@ void MapViewLoad::lightFires() {
                     if (std::ranges::find(names, name) == names.end()) {
                         names.push_back(std::move(name));
                     }
+                }
+                if (view == 0) {
+                    front = names;
                 }
                 for (const auto& name : names) {
                     if (view == 0) {
@@ -669,6 +701,28 @@ void MapViewLoad::lightFires() {
                                      .height = static_cast<float>(shown.front().height()),
                                      .width = static_cast<float>(shown.front().width()),
                                      .scale = static_cast<float>(group.front().scale) / 65536.0f};
+                // In its original's shape: the original's flame as it
+                // stands on the whole, for ours to burn freely in, not frame
+                // by frame (the user's choice), and how far it reaches.
+                if (kind.original && kind.top && shown.size() == front.size()) {
+                    FireShape made{.mask =
+                                       assets::symmetric(assets::meanFlameMask(shown, *kind.top), seat->x)};
+                    auto& got = *known->second;
+                    got.highest = *kind.top;
+                    for (u32 y = 0; y < made.mask.height(); ++y) {
+                        for (u32 x = 0; x < made.mask.width(); ++x) {
+                            if (made.mask.at(x, y).a != 0) {
+                                const float column = static_cast<float>(x) + 0.5f;
+                                got.highest = std::min(got.highest, static_cast<float>(y));
+                                got.half = std::max(got.half, std::abs(column - seat->x));
+                            }
+                        }
+                    }
+                    if (!made.mask.empty()) {
+                        got.shape = static_cast<int>(m_view->m_fireShapes.size());
+                        m_view->m_fireShapes.push_back(std::move(made));
+                    }
+                }
                 core::logger("render")->debug("fire on {}: x {} top {} head {} flame {}", group.front().group,
                                               seat->x, seat->top, seat->head, seat->flame);
             }
@@ -676,7 +730,7 @@ void MapViewLoad::lightFires() {
         if (!known->second) {
             continue;
         }
-        const auto& [seat, height, width, scale] = *known->second;
+        const auto& [seat, height, width, scale, shape, highest, half] = *known->second;
         const float pixel = scale * sprite.size;
         // Without a rag the flame starts a little inside its seat, its edge
         // on the seat's sides (the user's choice for the iron torch's cup).
@@ -685,23 +739,36 @@ void MapViewLoad::lightFires() {
         if (kind.light) {
             m_view->m_fireFeet.push_back(sprite.position);
         }
+        // In its original's shape the flame reaches as its frames' do.
+        const float row = seat.top + sink - kind.lift.value_or(0.0f);
         m_view->m_fires.push_back(
             {.base = sprite.position +
                      Vec3(0.0f, 0.0f, (height - seat.top - sink + kind.lift.value_or(0.0f)) * pixel),
              .pixel = pixel,
              .head = seat.head,
-             .flame = seat.flame + sink,
+             .flame = shape >= 0 ? row - highest : seat.flame + sink,
              .sector = sprite.sector,
              .seed = static_cast<float>(m_view->m_fires.size()) * 7.31f,
              .across = seat.x - (width / 2.0f),
              .pileDepth = kind.bottom ? *kind.bottom - seat.top + sink : 0.0f,
              .pileWidth = kind.spread.value_or(0.0f),
-             .mouth = kind.mouth.value_or(0.0f),
+             .mouth = shape >= 0 ? 2.0f * half : kind.mouth.value_or(0.0f),
              .pace = kind.pace.value_or(1.0f),
              .free = kind.free,
              .roots = kind.free ? kind.lift.value_or(0.0f) : 0.0f,
+             .dome = kind.rag ? 0.0f : kind.dome.value_or(0.0f),
              .light = kind.light.value_or(0.0f),
-             .rag = kind.rag});
+             .rag = kind.rag,
+             .shape = shape,
+             .column = seat.x,
+             .row = row,
+             .floor = [&kind] {
+                 std::vector<Vec2> steps;
+                 for (const auto& [column, bottom] : kind.floor) {
+                     steps.emplace_back(column, bottom);
+                 }
+                 return steps;
+             }()});
     }
 }
 

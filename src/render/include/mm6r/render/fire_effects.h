@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mm6r/core/image.h"
 #include "mm6r/core/result.h"
 #include "mm6r/core/types.h"
 #include "mm6r/render/camera.h"
@@ -36,11 +37,30 @@ struct Fire {
     // How deep under its seat a free flame's roots go, in its pixels: as
     // far as it was lifted, down into the vent (assets::FireKind::lift).
     float roots = 0.0f;
+    // How high in the middle a cup's flame's base arches over its seat, in
+    // its pixels (assets::FireKind::dome); 0, flat.
+    float dome = 0.0f;
     // How far its light reaches, in map units (assets/fire_light.h); 0, none.
     float light = 0.0f;
     // A torch's rag wound round the shaft burns; otherwise oil in a cup: the
     // flame alone, from the cup's rim, nothing inside it.
     bool rag = true;
+    // A flame in its original's shape (assets::FireKind::original): which of
+    // the FireShapes given to FireEffects::setShapes; below 0, none.
+    int shape = -1;
+    // Where its seat is in the pictures: the column under the base, the row
+    // at the base's height.
+    float column = 0.0f;
+    float row = 0.0f;
+    // How low it may go, column by column of the pictures
+    // (assets::FireKind::floor): (column, row) steps; none, no bound.
+    std::vector<Vec2> floor;
+};
+
+// The original's flame of a group as it stands on the whole
+// (assets::meanFlameMask), for ours to burn freely in.
+struct FireShape {
+    core::Image mask;
 };
 
 // A ball of plasma (a fireball flying, assets::ObjectLight::ball): its
@@ -78,6 +98,9 @@ public:
 
     FireEffects(const FireEffects&) = delete;
     FireEffects& operator=(const FireEffects&) = delete;
+
+    // The shapes the fires' `shape` names, their masks made textures.
+    void setShapes(std::span<const FireShape> shapes);
 
     // Between Renderer::beginFrame and Renderer::endFrame, after the world
     // view's transform is set. `sectors` as SpriteBillboards::draw's;

@@ -229,6 +229,8 @@ private:
     // kind of fire (AssetCatalog::fireKinds, which outlives the view).
     std::map<std::string, const assets::FireKind*, std::less<>> m_steadyFlames;
     std::vector<Fire> m_fires;
+    // The flames in their originals' shapes (Fire::shape), given to m_fireEffects.
+    std::vector<FireShape> m_fireShapes;
     // Where the fires that light stand (their decorations' feet), whose own
     // lights of the original are left out (dropFireLights); and the fires'
     // lights of the frame.

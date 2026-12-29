@@ -101,6 +101,206 @@ TEST_CASE("flameSeat: the original's wooden torch burns on the top of its shaft"
     }
 }
 
+TEST_CASE("framesWithoutFlame: each frame keeps its own glints, its flame filled from the nearest frame") {
+    // 4 x 4 over 4 frames: a chain at x 0, rows 0..3, lit differently in
+    // each frame; a flame at x 1 over rows 0..1 in frames 0 and 1 only, the
+    // chain's link at (1, 1) under it, seen in frames 2 and 3; a flame at x 3
+    // over rows 0..1 in every frame; embers at row 3 under the seat (row 2).
+    std::vector<Image> frames;
+    for (int f = 0; f < 4; ++f) {
+        Image image(4, 4);
+        const auto lit = static_cast<std::uint8_t>(40 + (f * 20));
+        for (std::uint32_t y = 0; y < 4; ++y) {
+            image.at(0, y) = {.r = lit, .g = 40, .b = 50, .a = 255};
+        }
+        image.at(1, 1) = {.r = static_cast<std::uint8_t>(lit + 5), .g = 40, .b = 50, .a = 255};
+        if (f < 2) {
+            image.at(1, 0) = kFire;
+            image.at(1, 1) = kFire;
+        }
+        image.at(3, 0) = kFire;
+        image.at(3, 1) = {.r = 255, .g = 250, .b = 225, .a = 255}; // the flame's white heart
+        image.at(2, 3) = kFire;
+        frames.push_back(std::move(image));
+    }
+    const auto cut = mm6r::assets::framesWithoutFlame(frames, 2.0f);
+    REQUIRE(cut.size() == 4);
+    for (std::size_t f = 0; f < 4; ++f) {
+        // The chain as each frame lit it.
+        CHECK(cut[f].at(0, 2).r == frames[f].at(0, 2).r);
+        // The flame seen in every frame gone, nothing to fill it from.
+        CHECK(cut[f].at(3, 0).a == 0);
+        CHECK(cut[f].at(3, 1).a == 0);
+        // The embers under the seat kept.
+        CHECK(cut[f].at(2, 3) == kFire);
+        // Where only flame ever was and no frame shows anything else: empty.
+        CHECK(cut[f].at(1, 0).a == 0);
+    }
+    // The link under the flame from the nearest frame showing it: frame 0
+    // from frame 3 (going round), frame 1 from frame 2; frames 2 and 3 their own.
+    CHECK(cut[0].at(1, 1) == frames[3].at(1, 1));
+    CHECK(cut[1].at(1, 1) == frames[2].at(1, 1));
+    CHECK(cut[2].at(1, 1) == frames[2].at(1, 1));
+    CHECK(cut[3].at(1, 1) == frames[3].at(1, 1));
+    CHECK(mm6r::assets::framesWithoutFlame({}, 2.0f).empty());
+}
+
+TEST_CASE("framesWithoutFlame with a glow leaves the flame it cannot fill dim and blurred, behind ours") {
+    // 3 x 4, the seat at row 4: a flame at x 1, rows 1..3, in every frame.
+    Image image(3, 4);
+    for (std::uint32_t y = 1; y < 4; ++y) {
+        image.at(1, y) = kFire;
+    }
+    const std::vector<Image> frames{image, image};
+    const auto cut = mm6r::assets::framesWithoutFlame(frames, 4.0f, 0.35f);
+    REQUIRE(cut.size() == 2);
+    const auto& glow = cut[0].at(1, 2);
+    CHECK(glow.a == 255);
+    // Dimmer than the flame, and still warm.
+    CHECK(glow.r < kFire.r / 2);
+    CHECK(glow.r > glow.b);
+    // Without a glow, left empty.
+    CHECK(mm6r::assets::framesWithoutFlame(frames, 4.0f)[0].at(1, 2).a == 0);
+    // The same heat in every frame, where only one frame's flame reached:
+    // the flame's changing shape does not show.
+    Image lower = image;
+    lower.at(1, 1) = {};
+    const std::vector<Image> changing{image, lower};
+    const auto both = mm6r::assets::framesWithoutFlame(changing, 4.0f, 0.35f);
+    CHECK(both[1].at(1, 1) == both[0].at(1, 1));
+    CHECK(both[1].at(1, 2) == both[0].at(1, 2));
+}
+
+TEST_CASE("framesWithoutFlame takes a tongue torn off over nothing, but not a glint on a chain") {
+    // 3 x 12, the seat at row 11: a flame rising from row 10 to row 8 at
+    // x 1; in frame 0 a torn tongue at (2, 3) over nothing (empty in frame
+    // 1) and a glint at (0, 3) on a chain (the chain there in frame 1).
+    Image a(3, 12);
+    Image b(3, 12);
+    for (std::uint32_t y = 8; y < 11; ++y) {
+        a.at(1, y) = kFire;
+        b.at(1, y) = kFire;
+    }
+    a.at(2, 3) = kFire;
+    a.at(0, 3) = kFire;
+    b.at(0, 3) = kDark;
+    const std::vector<Image> frames{a, b};
+    const auto cut = mm6r::assets::framesWithoutFlame(frames, 11.0f);
+    CHECK(cut[0].at(2, 3).a == 0);
+    CHECK(cut[0].at(0, 3) == kFire);
+}
+
+TEST_CASE("withoutAbove: everything above a row taken out, the rest as it is") {
+    Image image(2, 3);
+    for (std::uint32_t y = 0; y < 3; ++y) {
+        image.at(0, y) = kFire;
+        image.at(1, y) = kDark;
+    }
+    const auto cut = mm6r::assets::withoutAbove(image, 2);
+    CHECK(cut.at(0, 0).a == 0);
+    CHECK(cut.at(1, 1).a == 0);
+    CHECK(cut.at(0, 2) == kFire);
+    CHECK(cut.at(1, 2) == kDark);
+}
+
+TEST_CASE("steadyRows: rows of the frames held to their colour on average over the frames") {
+    std::vector<Image> frames;
+    for (std::uint8_t r : {std::uint8_t{100}, std::uint8_t{200}}) {
+        Image image(1, 3);
+        for (std::uint32_t y = 0; y < 3; ++y) {
+            image.at(0, y) = {.r = r, .g = 50, .b = 10, .a = 255};
+        }
+        frames.push_back(std::move(image));
+    }
+    const auto steady = mm6r::assets::steadyRows(frames, 1, 2);
+    REQUIRE(steady.size() == 2);
+    // Row 1 alike in both, its average; rows 0 and 2 as they were.
+    CHECK(steady[0].at(0, 1).r == 150);
+    CHECK(steady[1].at(0, 1).r == 150);
+    CHECK(steady[0].at(0, 0).r == 100);
+    CHECK(steady[1].at(0, 2).r == 200);
+}
+
+TEST_CASE("symmetric: a mask made alike on both sides of its middle, by the fuller") {
+    Image mask(4, 1);
+    mask.at(0, 0) = {.r = 90, .g = 90, .b = 90, .a = 200};
+    mask.at(3, 0) = {.r = 40, .g = 40, .b = 40, .a = 50};
+    const auto both = mm6r::assets::symmetric(mask, 2.0f);
+    CHECK(both.at(3, 0).a == 200);
+    CHECK(both.at(0, 0).a == 200);
+    CHECK(both.at(3, 0).r == 90);
+    CHECK(both.at(1, 0).a == 0);
+}
+
+TEST_CASE("meanFlameMask: how often each pixel is flame over the frames, and how bright on average") {
+    // 2 x 3, the seat at row 3: a flame at (0, 1) in both frames, at (1, 1)
+    // in one only.
+    std::vector<Image> frames;
+    for (int f = 0; f < 2; ++f) {
+        Image image(2, 3);
+        image.at(0, 1) = kFire;
+        if (f == 0) {
+            image.at(1, 1) = kFire;
+        }
+        frames.push_back(std::move(image));
+    }
+    const auto mean = mm6r::assets::meanFlameMask(frames, 3.0f);
+    REQUIRE(mean.width() == 2);
+    REQUIRE(mean.height() == 3);
+    CHECK(mean.at(0, 1).a == 255);
+    CHECK(mean.at(1, 1).a == 128);
+    CHECK(mean.at(0, 1).r == mean.at(1, 1).r);
+    CHECK(mean.at(0, 0).a == 0);
+    CHECK(mm6r::assets::meanFlameMask({}, 3.0f).empty());
+}
+
+TEST_CASE(
+    "framesWithoutFlame and meanFlameMask take only the flame grown up from the seat, not a glint apart") {
+    // 3 x 12, the seat at row 11: a flame rising from row 10 to row 7 at
+    // x 1; a chain's glint in the colours of fire at (1, 2), apart from it.
+    Image image(3, 12);
+    image.at(1, 2) = kFire;
+    for (std::uint32_t y = 7; y < 11; ++y) {
+        image.at(1, y) = kFire;
+    }
+    const std::vector<Image> frames{image, image};
+    const auto cut = mm6r::assets::framesWithoutFlame(frames, 11.0f);
+    REQUIRE(cut.size() == 2);
+    CHECK(cut[0].at(1, 8).a == 0);
+    CHECK(cut[0].at(1, 2) == kFire);
+    const auto mean = mm6r::assets::meanFlameMask(frames, 11.0f);
+    CHECK(mean.at(1, 8).a == 255);
+    CHECK(mean.at(1, 2).a == 0);
+}
+
+TEST_CASE("meanFlameMask: the flame above the seat by how bright it is, not a chain or the embers under it") {
+    // 3 x 3 over 2 frames: a flame at (1, 0) in both, its white heart at
+    // (1, 1) in frame 1 only; a chain at (0, 0); embers at (1, 2) under the
+    // seat (row 2).
+    std::vector<Image> frames;
+    for (int f = 0; f < 2; ++f) {
+        Image image(3, 3);
+        image.at(0, 0) = {.r = 60, .g = 40, .b = 50, .a = 255};
+        image.at(1, 0) = kFire;
+        if (f == 1) {
+            image.at(1, 1) = {.r = 255, .g = 250, .b = 225, .a = 255};
+        }
+        image.at(1, 2) = kFire;
+        frames.push_back(std::move(image));
+    }
+    const auto mean = mm6r::assets::meanFlameMask(frames, 2.0f);
+    REQUIRE(mean.width() == 3);
+    REQUIRE(mean.height() == 3);
+    CHECK(mean.at(1, 0).a == 255);
+    CHECK(mean.at(1, 1).a == 128);
+    // How bright: the white heart over the flame's orange.
+    CHECK(mean.at(1, 1).r > mean.at(1, 0).r);
+    CHECK(mean.at(1, 0).r > 0);
+    // Neither the chain nor the embers under the seat.
+    CHECK(mean.at(0, 0).a == 0);
+    CHECK(mean.at(1, 2).a == 0);
+}
+
 TEST_CASE("steadyWithoutFlame: what every frame has kept in its darkest colour, fire above the seat taken") {
     // 6 x 6: logs at rows 3..5 glowing brighter and darker by frame; a flame
     // over them at rows 0..2, its middle column in every frame; an iron chain
@@ -194,6 +394,75 @@ TEST_CASE("parseFireKinds reads the kinds of fire, their seats where given") {
     // A free flame, not a cone; none, a cone.
     CHECK(rock.value()[0].free);
     CHECK_FALSE(rock.value()[1].free);
+    // Each frame kept, its flame above a row cut (the burning rock's), with
+    // its top; none, the pictures made steady.
+    const auto cut = mm6r::assets::parseFireKinds(
+        R"({"fires": [{"group": "a", "burns": "flame", "top": 74, "cut": 68}]})", "f");
+    REQUIRE(cut.ok());
+    CHECK(cut.value()[0].cut == 68.0f);
+    CHECK_FALSE(rock.value()[0].cut.has_value());
+    CHECK_FALSE(
+        mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "flame", "cut": 68}]})", "f")
+            .ok());
+    // A pile's pictures kept frame by frame, not made steady, with its top.
+    const auto animated = mm6r::assets::parseFireKinds(
+        R"({"fires": [{"group": "a", "burns": "flame", "top": 159, "animated": true}]})", "f");
+    REQUIRE(animated.ok());
+    CHECK(animated.value()[0].animated);
+    CHECK_FALSE(rock.value()[0].animated);
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "animated": true}]})", "f")
+                    .ok());
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "top": 9, "animated": 1}]})", "f")
+                    .ok());
+    // How low a pile's flame may go, column by column, with its top.
+    const auto floored = mm6r::assets::parseFireKinds(
+        R"({"fires": [{"group": "a", "burns": "flame", "top": 159, "floor": [[0, 174], [37, 211], [44, 195]]}]})",
+        "f");
+    REQUIRE(floored.ok());
+    REQUIRE(floored.value()[0].floor.size() == 3);
+    CHECK(floored.value()[0].floor[1] == std::pair{37.0f, 211.0f});
+    CHECK(rock.value()[0].floor.empty());
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "floor": [[0, 1]]}]})", "f")
+                    .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseFireKinds(
+            R"({"fires": [{"group": "a", "burns": "flame", "top": 9, "floor": [[5, 1], [5, 2]]}]})", "f")
+            .ok());
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "top": 9, "floor": [[5]]}]})", "f")
+                    .ok());
+    // A cup's flame on a dome (the iron torch's knob), on any; none, flat.
+    const auto domed =
+        mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "flame", "dome": 3}]})", "f");
+    REQUIRE(domed.ok());
+    CHECK(domed.value()[0].dome == 3.0f);
+    CHECK_FALSE(rock.value()[0].dome.has_value());
+    CHECK_FALSE(
+        mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "flame", "dome": -1}]})", "f")
+            .ok());
+    // A flame in the original's own shape, frame by frame, with its top.
+    const auto shaped = mm6r::assets::parseFireKinds(
+        R"({"fires": [{"group": "a", "burns": "flame", "top": 121, "original": true}]})", "f");
+    REQUIRE(shaped.ok());
+    CHECK(shaped.value()[0].original);
+    CHECK_FALSE(rock.value()[0].original);
+    const auto embers = mm6r::assets::parseFireKinds(
+        R"({"fires": [{"group": "a", "burns": "flame", "top": 121, "original": true, "embers": 6}]})", "f");
+    REQUIRE(embers.ok());
+    CHECK(embers.value()[0].embers == 6.0f);
+    CHECK_FALSE(shaped.value()[0].embers.has_value());
+    CHECK_FALSE(
+        mm6r::assets::parseFireKinds(R"({"fires": [{"group": "a", "burns": "flame", "embers": 6}]})", "f")
+            .ok());
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "original": true}]})", "f")
+                    .ok());
+    CHECK_FALSE(mm6r::assets::parseFireKinds(
+                    R"({"fires": [{"group": "a", "burns": "flame", "top": 9, "original": 1}]})", "f")
+                    .ok());
     CHECK_FALSE(mm6r::assets::parseFireKinds(
                     R"({"fires": [{"group": "a", "burns": "flame", "top": 50, "free": 1}]})", "f")
                     .ok());

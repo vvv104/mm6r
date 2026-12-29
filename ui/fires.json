@@ -1,13 +1,14 @@
 {
   "fires": [
-    {"group": "torch01", "burns": "rag", "light": 640},
-    {"group": "trchb00", "burns": "flame", "light": 640},
-    {"group": "cmpfyr00", "burns": "flame", "top": 58, "width": 20, "x": 50.5, "bottom": 104, "spread": 72, "notch": 8, "stick": 4, "light": 1100},
-    {"group": "ckfyr00", "burns": "flame", "top": 159, "width": 20, "x": 64, "bottom": 205, "spread": 72, "notch": 8, "stick": 4, "ceiling": 132, "light": 1100},
-    {"group": "scon100", "burns": "flame", "top": 68, "lift": 3, "width": 10, "x": 34, "light": 640},
-    {"group": "scon200", "burns": "flame", "top": 68, "lift": 3, "width": 10, "x": 26, "light": 640},
-    {"group": "flamb00", "burns": "flame", "top": 43, "lift": 3, "width": 22, "x": 29, "light": 800},
-    {"group": "brnrock0", "burns": "flame", "top": 74, "width": 22, "x": 60, "mouth": 34, "lift": 8, "pace": 1.8, "free": true, "light": 640}
+    {"group": "torch01", "burns": "rag", "pace": 1.5, "light": 640},
+    {"group": "trchb00", "burns": "flame", "pace": 5, "dome": 3, "light": 640},
+    {"group": "cmpfyr00", "burns": "flame", "top": 58, "width": 20, "x": 50.5, "bottom": 104, "spread": 72, "notch": 8, "stick": 4, "floor": [[0, 84], [22, 108], [33, 96], [66, 109], [80, 88], [82, 83]], "animated": true, "light": 1100},
+    {"group": "ckfyr00", "burns": "flame", "top": 159, "width": 20, "x": 64, "bottom": 205, "spread": 72, "notch": 8, "stick": 4, "ceiling": 132, "floor": [[0, 178], [33, 206], [45, 196], [74, 209], [86, 189], [98, 183]], "animated": true, "light": 1100},
+    {"group": "scon100", "burns": "flame", "top": 68, "lift": 3, "width": 10, "x": 34, "pace": 0.8, "light": 640},
+    {"group": "scon200", "burns": "flame", "top": 68, "lift": 3, "width": 10, "x": 26, "pace": 0.8, "light": 640},
+    {"group": "flamb00", "burns": "flame", "top": 43, "lift": 3, "width": 22, "x": 29, "pace": 2, "light": 800},
+    {"group": "brzier00", "burns": "flame", "top": 121, "lift": 2, "width": 30, "x": 24, "original": true, "embers": 6, "light": 800},
+    {"group": "brnrock0", "burns": "flame", "top": 76, "cut": 67, "width": 22, "x": 64, "mouth": 28, "lift": 12, "pace": 1.8, "free": true, "light": 640}
   ],
   "objects": [
     {"object": 1050, "light": 900, "strength": 1.3, "ball": true},

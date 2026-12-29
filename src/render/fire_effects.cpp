@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include "draw_series.h"
@@ -37,6 +38,10 @@ constexpr float kCupBody = 0.45f;
 // How far the tongues sway out of the flame's radius and rise over its
 // height, as the shader takes it.
 constexpr float kReach = 4.0f;
+// A fire's floor in the shader: its steps two to a vector
+// (assets::kFloorSteps), a step not given at a column never reached.
+constexpr u16 kFloorVectors = 3;
+constexpr float kNoColumn = 1.0e6f;
 // A free flame leans farther aside, its roots go deeper and its tongues fly
 // higher (the shader's FREE_TALLEST).
 constexpr float kFreeReach = 20.0f;
@@ -64,6 +69,16 @@ struct FireEffects::State {
     bgfx::UniformHandle eye = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle mouth = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle form = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle sheet = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle floor = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle maskSampler = BGFX_INVALID_HANDLE;
+    // Bound for a fire of no shape, so that every backend has a texture there.
+    bgfx::TextureHandle noMask = BGFX_INVALID_HANDLE;
+    struct Shape {
+        bgfx::TextureHandle texture = BGFX_INVALID_HANDLE;
+        FireShape shape;
+    };
+    std::vector<Shape> shapes;
     bgfx::ProgramHandle ball = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle ballAt = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle ballEye = BGFX_INVALID_HANDLE;
@@ -109,6 +124,12 @@ core::Result<std::unique_ptr<FireEffects>> FireEffects::create() {
     state->eye = bgfx::createUniform("u_fireEye", bgfx::UniformType::Vec4);
     state->mouth = bgfx::createUniform("u_fireMouth", bgfx::UniformType::Vec4);
     state->form = bgfx::createUniform("u_fireForm", bgfx::UniformType::Vec4);
+    state->sheet = bgfx::createUniform("u_fireSheet", bgfx::UniformType::Vec4);
+    state->floor = bgfx::createUniform("u_fireFloor", bgfx::UniformType::Vec4, kFloorVectors);
+    state->maskSampler = bgfx::createUniform("s_fireMask", bgfx::UniformType::Sampler);
+    static constexpr std::array<u8, 4> kNone{0, 0, 0, 0};
+    state->noMask = bgfx::createTexture2D(1, 1, false, 1, bgfx::TextureFormat::RGBA8, BGFX_SAMPLER_POINT,
+                                          bgfx::copy(kNone.data(), sizeof(kNone)));
     static constexpr std::array<u16, 6> kQuad{0, 1, 2, 0, 2, 3};
     state->quad = bgfx::createIndexBuffer(bgfx::makeRef(kQuad.data(), sizeof(kQuad)));
     state->layout.begin().add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float).end();
@@ -116,6 +137,13 @@ core::Result<std::unique_ptr<FireEffects>> FireEffects::create() {
 }
 
 FireEffects::~FireEffects() {
+    for (const auto& shape : m_state->shapes) {
+        bgfx::destroy(shape.texture);
+    }
+    bgfx::destroy(m_state->noMask);
+    bgfx::destroy(m_state->maskSampler);
+    bgfx::destroy(m_state->floor);
+    bgfx::destroy(m_state->sheet);
     bgfx::destroy(m_state->quad);
     bgfx::destroy(m_state->form);
     bgfx::destroy(m_state->mouth);
@@ -131,6 +159,22 @@ FireEffects::~FireEffects() {
     bgfx::destroy(m_state->puffLook);
     bgfx::destroy(m_state->puffAt);
     bgfx::destroy(m_state->smoke);
+}
+
+void FireEffects::setShapes(std::span<const FireShape> shapes) {
+    for (const auto& shape : m_state->shapes) {
+        bgfx::destroy(shape.texture);
+    }
+    m_state->shapes.clear();
+    for (const auto& shape : shapes) {
+        const auto& mask = shape.mask;
+        const auto bytes = static_cast<u32>(mask.pixels().size() * sizeof(core::Rgba8));
+        const auto texture =
+            bgfx::createTexture2D(static_cast<u16>(mask.width()), static_cast<u16>(mask.height()), false, 1,
+                                  bgfx::TextureFormat::RGBA8, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP,
+                                  bgfx::copy(mask.pixels().data(), bytes));
+        m_state->shapes.push_back({.texture = texture, .shape = shape});
+    }
 }
 
 void FireEffects::drawSmoke(const Camera& camera, std::span<const SmokePuff> puffs, double seconds,
@@ -267,7 +311,7 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         // The sphere round the fire's cylinder, in map units.
         const float low =
             -std::max({ragHeight, fire.pileDepth, fire.roots}) - (fire.free ? kFreeDepth : 1.0f);
-        const float high = (fire.flame * (fire.free ? kFreeTallest : 1.0f)) + kReach;
+        const float high = (fire.flame * (fire.free ? kFreeTallest : 1.0f)) + fire.dome + kReach;
         const float across =
             std::max({flameRadius, fire.pileWidth / 2.0f, mouth[0]}) + (fire.free ? kFreeReach : kReach);
         const float half = (high - low) / 2.0f;
@@ -307,8 +351,29 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         bgfx::setUniform(m_state->shape, shape.data());
         bgfx::setUniform(m_state->eye, eye.data());
         bgfx::setUniform(m_state->mouth, mouth.data());
-        const std::array<float, 4> form{fire.free ? 1.0f : 0.0f, fire.roots, 0.0f, 0.0f};
+        const std::array<float, 4> form{fire.free ? 1.0f : 0.0f, fire.free ? fire.roots : fire.dome, aside.x,
+                                        aside.y};
         bgfx::setUniform(m_state->form, form.data());
+        // Where its seat is in the pictures, and in its original's shape
+        // the original's flame on the whole.
+        std::array<float, 4> sheet{0.0f, 0.0f, fire.row, fire.column};
+        bgfx::TextureHandle mask = m_state->noMask;
+        if (fire.shape >= 0 && std::cmp_less(fire.shape, m_state->shapes.size())) {
+            const auto& [texture, kept] = m_state->shapes[static_cast<std::size_t>(fire.shape)];
+            sheet[0] = static_cast<float>(kept.mask.width());
+            sheet[1] = static_cast<float>(kept.mask.height());
+            mask = texture;
+        }
+        // How low it may go: its steps, the rest never reached.
+        std::array<float, 4 * kFloorVectors> floor{};
+        for (std::size_t i = 0; i < floor.size() / 2; ++i) {
+            const bool given = i < fire.floor.size();
+            floor[2 * i] = given ? fire.floor[i].x : kNoColumn;
+            floor[(2 * i) + 1] = given ? fire.floor[i].y : 0.0f;
+        }
+        bgfx::setTexture(0, m_state->maskSampler, mask);
+        bgfx::setUniform(m_state->sheet, sheet.data());
+        bgfx::setUniform(m_state->floor, floor.data(), kFloorVectors);
         bgfx::setState(kState);
         render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
     }

@@ -23,6 +23,13 @@ bool fiery(core::Rgba8 c) {
     return c.r >= kBright && c.r >= c.b + kWarm;
 }
 
+// Whether `c` is of a flame: in the colours of fire, or its white heart
+// (near white, no bluer than red).
+bool flame(core::Rgba8 c) {
+    constexpr int kWhite = 200;
+    return fiery(c) || (c.r >= kWhite && c.g >= kWhite && c.r >= c.b);
+}
+
 float brightness(core::Rgba8 c) {
     return (0.299f * static_cast<float>(c.r)) + (0.587f * static_cast<float>(c.g)) +
            (0.114f * static_cast<float>(c.b));
@@ -169,6 +176,287 @@ core::Image withoutFlame(const core::Image& frame, std::span<const core::Image> 
     return out;
 }
 
+namespace {
+
+// The flame of `frame` above row `top`: its pixels of a flame (`flame`)
+// grown, side by side and corner to corner, from those in the few rows
+// over the seat; a glint of the fire on a chain, apart from it, not.
+std::vector<bool> grownFlame(const core::Image& frame, float top) {
+    constexpr float kSeedRows = 4.0f;
+    const u32 w = frame.width();
+    const u32 h = frame.height();
+    std::vector<bool> out(std::size_t{w} * h, false);
+    const auto lit = [&](u32 x, u32 y) {
+        const auto& c = frame.at(x, y);
+        return static_cast<float>(y) < top && c.a != 0 && flame(c);
+    };
+    // Its edge: dimmer, but red and warm, beside the flame.
+    const auto edge = [&](u32 x, u32 y) {
+        constexpr int kRed = 90;
+        constexpr int kWarm = 40;
+        const auto& c = frame.at(x, y);
+        return static_cast<float>(y) < top && c.a != 0 && c.r >= kRed && c.r >= c.b + kWarm && c.r >= c.g;
+    };
+    std::vector<std::pair<u32, u32>> open;
+    for (u32 y = 0; y < h; ++y) {
+        if (static_cast<float>(y) < top - kSeedRows) {
+            continue;
+        }
+        for (u32 x = 0; x < w; ++x) {
+            if (lit(x, y)) {
+                out[(std::size_t{y} * w) + x] = true;
+                open.emplace_back(x, y);
+            }
+        }
+    }
+    while (!open.empty()) {
+        const auto [x, y] = open.back();
+        open.pop_back();
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                const auto nx = static_cast<std::int64_t>(x) + dx;
+                const auto ny = static_cast<std::int64_t>(y) + dy;
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                    continue;
+                }
+                const auto ux = static_cast<u32>(nx);
+                const auto uy = static_cast<u32>(ny);
+                auto&& seen = out[(std::size_t{uy} * w) + ux];
+                if (!seen && lit(ux, uy)) {
+                    seen = true;
+                    open.emplace_back(ux, uy);
+                } else if (!seen && edge(ux, uy) && lit(x, y)) {
+                    seen = true; // the edge taken, not grown from
+                }
+            }
+        }
+    }
+    return out;
+}
+
+// The heat left behind ours where the flame burns in any of the frames
+// (`burns`, w wide), of `bright` its brightness there on average over the
+// frames: about each pixel within 4, on average, `glow` of it, in an
+// ember's dark red, the same in every frame, so that neither the flame's
+// shape nor its changing shows (the user's wish).
+std::vector<core::Rgba8> glowBehind(const std::vector<bool>& burns, const std::vector<float>& bright, u32 w,
+                                    float glow) {
+    constexpr int kReach = 4;
+    const u32 h = w == 0 ? 0 : static_cast<u32>(burns.size() / w);
+    std::vector<core::Rgba8> out(burns.size());
+    for (u32 y = 0; y < h; ++y) {
+        for (u32 x = 0; x < w; ++x) {
+            if (!burns[(std::size_t{y} * w) + x]) {
+                continue;
+            }
+            float sum = 0.0f;
+            int n = 0;
+            for (int dy = -kReach; dy <= kReach; ++dy) {
+                for (int dx = -kReach; dx <= kReach; ++dx) {
+                    const auto nx = static_cast<std::int64_t>(x) + dx;
+                    const auto ny = static_cast<std::int64_t>(y) + dy;
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                        continue;
+                    }
+                    const auto i = (static_cast<std::size_t>(ny) * w) + static_cast<std::size_t>(nx);
+                    if (burns[i]) {
+                        sum += bright[i];
+                        ++n;
+                    }
+                }
+            }
+            const float heat = glow * sum / static_cast<float>(n) / 255.0f;
+            constexpr float kRed = 255.0f;
+            constexpr float kGreen = 0.3f * 255.0f;
+            constexpr float kBlue = 0.06f * 255.0f;
+            out[(std::size_t{y} * w) + x] = {
+                .r = static_cast<std::uint8_t>(std::clamp(heat * kRed, 0.0f, 255.0f)),
+                .g = static_cast<std::uint8_t>(std::clamp(heat * kGreen, 0.0f, 255.0f)),
+                .b = static_cast<std::uint8_t>(std::clamp(heat * kBlue, 0.0f, 255.0f)),
+                .a = 255};
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<core::Image> framesWithoutFlame(std::span<const core::Image> frames, float top, float glow) {
+    if (!sameSize(frames)) {
+        return {};
+    }
+    const u32 w = frames.front().width();
+    const u32 h = frames.front().height();
+    const std::size_t count = frames.size();
+    std::vector<std::vector<bool>> grown;
+    for (const auto& frame : frames) {
+        grown.push_back(grownFlame(frame, top));
+    }
+    // Whether frame `f` shows something other than fire at (x, y).
+    const auto other = [&](std::size_t f, u32 x, u32 y) {
+        const auto& c = frames[f].at(x, y);
+        return c.a != 0 && !flame(c);
+    };
+    // With a glow: where the flame burns in any frame, and how bright on
+    // average; the heat left there, the same in every frame.
+    std::vector<bool> burns(std::size_t{w} * h, false);
+    std::vector<float> bright(std::size_t{w} * h, 0.0f);
+    std::vector<u32> times(std::size_t{w} * h, 0);
+    for (std::size_t f = 0; f < count; ++f) {
+        for (std::size_t i = 0; i < burns.size(); ++i) {
+            if (grown[f][i]) {
+                burns[i] = true;
+                bright[i] += brightness(frames[f].pixels()[i]);
+                ++times[i];
+            }
+        }
+    }
+    for (std::size_t i = 0; i < burns.size(); ++i) {
+        bright[i] = times[i] > 0 ? bright[i] / static_cast<float>(times[i]) : 0.0f;
+    }
+    const auto behind = glow > 0.0f ? glowBehind(burns, bright, w, glow) : std::vector<core::Rgba8>{};
+    // A tongue torn off the flame over nothing: fire apart from it where
+    // another frame shows nothing (a glint on a chain has the chain there).
+    for (std::size_t f = 0; f < count; ++f) {
+        for (std::size_t i = 0; i < std::size_t{w} * h; ++i) {
+            const auto& c = frames[f].pixels()[i];
+            if (grown[f][i] || static_cast<float>(i / w) >= top || c.a == 0 || !flame(c)) {
+                continue;
+            }
+            grown[f][i] = std::ranges::any_of(
+                frames, [&](const core::Image& frame) { return frame.pixels()[i].a == 0; });
+        }
+    }
+    std::vector<core::Image> out(frames.begin(), frames.end());
+    for (u32 y = 0; y < h && static_cast<float>(y) < top; ++y) {
+        for (u32 x = 0; x < w; ++x) {
+            const std::size_t at = (std::size_t{y} * w) + x;
+            for (std::size_t f = 0; f < count; ++f) {
+                // Where another frame's flame burns and this frame shows
+                // nothing, the heat left too.
+                if (!grown[f][at]) {
+                    if (glow > 0.0f && burns[at] && frames[f].at(x, y).a == 0) {
+                        out[f].at(x, y) = behind[at];
+                    }
+                    continue;
+                }
+                // The nearest frame each way round, the earlier on a tie;
+                // none, the heat left, or nothing.
+                out[f].at(x, y) = glow > 0.0f ? behind[at] : core::Rgba8{};
+                for (std::size_t d = 1; d < count; ++d) {
+                    const std::size_t before = (f + count - d) % count;
+                    const std::size_t after = (f + d) % count;
+                    if (other(before, x, y)) {
+                        out[f].at(x, y) = frames[before].at(x, y);
+                        break;
+                    }
+                    if (other(after, x, y)) {
+                        out[f].at(x, y) = frames[after].at(x, y);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<core::Image> steadyRows(std::span<const core::Image> frames, u32 from, u32 to) {
+    std::vector<core::Image> out(frames.begin(), frames.end());
+    if (!sameSize(frames)) {
+        return out;
+    }
+    const u32 w = frames.front().width();
+    const u32 end = std::min(to, frames.front().height());
+    for (u32 y = from; y < end; ++y) {
+        for (u32 x = 0; x < w; ++x) {
+            float r = 0.0f;
+            float g = 0.0f;
+            float b = 0.0f;
+            bool seen = true;
+            for (const auto& frame : frames) {
+                const auto& c = frame.at(x, y);
+                seen = seen && c.a != 0;
+                r += c.r;
+                g += c.g;
+                b += c.b;
+            }
+            if (!seen) {
+                continue;
+            }
+            const auto n = static_cast<float>(frames.size());
+            const core::Rgba8 mean{.r = static_cast<std::uint8_t>(std::lround(r / n)),
+                                   .g = static_cast<std::uint8_t>(std::lround(g / n)),
+                                   .b = static_cast<std::uint8_t>(std::lround(b / n)),
+                                   .a = 255};
+            for (auto& frame : out) {
+                frame.at(x, y) = mean;
+            }
+        }
+    }
+    return out;
+}
+
+core::Image withoutAbove(core::Image image, u32 row) {
+    for (u32 y = 0; y < std::min(row, image.height()); ++y) {
+        for (u32 x = 0; x < image.width(); ++x) {
+            image.at(x, y) = {};
+        }
+    }
+    return image;
+}
+
+core::Image symmetric(const core::Image& mask, float middle) {
+    core::Image out = mask;
+    const auto w = static_cast<std::int64_t>(mask.width());
+    for (u32 y = 0; y < mask.height(); ++y) {
+        for (u32 x = 0; x < mask.width(); ++x) {
+            const auto mirror =
+                static_cast<std::int64_t>(std::lround((2.0f * middle) - static_cast<float>(x) - 1.0f));
+            if (mirror < 0 || mirror >= w) {
+                continue;
+            }
+            const auto& other = mask.at(static_cast<u32>(mirror), y);
+            auto& here = out.at(x, y);
+            if (other.a > here.a) {
+                here = other;
+            }
+        }
+    }
+    return out;
+}
+
+core::Image meanFlameMask(std::span<const core::Image> frames, float top) {
+    if (!sameSize(frames)) {
+        return {};
+    }
+    const u32 w = frames.front().width();
+    const u32 h = frames.front().height();
+    std::vector<u32> count(std::size_t{w} * h, 0);
+    std::vector<float> bright(std::size_t{w} * h, 0.0f);
+    for (const auto& frame : frames) {
+        const auto grown = grownFlame(frame, top);
+        for (std::size_t i = 0; i < grown.size(); ++i) {
+            if (grown[i]) {
+                ++count[i];
+                bright[i] += brightness(frame.pixels()[i]);
+            }
+        }
+    }
+    core::Image out(w, h);
+    for (std::size_t i = 0; i < count.size(); ++i) {
+        if (count[i] == 0) {
+            continue;
+        }
+        const auto b =
+            static_cast<std::uint8_t>(std::clamp(bright[i] / static_cast<float>(count[i]), 1.0f, 255.0f));
+        const auto a = static_cast<std::uint8_t>(
+            std::lround(255.0f * static_cast<float>(count[i]) / static_cast<float>(frames.size())));
+        out.pixels()[i] = {.r = b, .g = b, .b = b, .a = a};
+    }
+    return out;
+}
+
 core::Image steadyWithoutFlame(std::span<const core::Image> frames, float top) {
     if (!sameSize(frames)) {
         return {};
@@ -310,11 +598,39 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
             return core::makeError(R"("rag" or "flame")", where("burns"));
         }
         kind.rag = burns == "rag";
+        if (entry.contains("floor")) {
+            const auto& steps = entry.at("floor");
+            if (!steps.is_array() || steps.size() > kFloorSteps) {
+                return core::makeError("up to 6 steps [column, row]", where("floor"));
+            }
+            for (const auto& step : steps) {
+                if (!step.is_array() || step.size() != 2 || !step[0].is_number() || !step[1].is_number()) {
+                    return core::makeError("a step [column, row]", where("floor"));
+                }
+                const auto column = step[0].get<float>();
+                if (!kind.floor.empty() && column <= kind.floor.back().first) {
+                    return core::makeError("steps of rising columns", where("floor"));
+                }
+                kind.floor.emplace_back(column, step[1].get<float>());
+            }
+        }
+        if (entry.contains("animated")) {
+            if (!entry.at("animated").is_boolean()) {
+                return core::makeError("true or false", where("animated"));
+            }
+            kind.animated = entry.at("animated").get<bool>();
+        }
         if (entry.contains("free")) {
             if (!entry.at("free").is_boolean()) {
                 return core::makeError("true or false", where("free"));
             }
             kind.free = entry.at("free").get<bool>();
+        }
+        if (entry.contains("original")) {
+            if (!entry.at("original").is_boolean()) {
+                return core::makeError("true or false", where("original"));
+            }
+            kind.original = entry.at("original").get<bool>();
         }
         const auto number = [&](std::string_view field) -> core::Result<std::optional<float>> {
             const std::string key(field);
@@ -326,12 +642,14 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
             }
             return std::optional<float>(entry.at(key).get<float>());
         };
-        for (const auto& [field, into] : {std::pair{"top", &kind.top}, std::pair{"width", &kind.width},
-                                          std::pair{"x", &kind.x}, std::pair{"bottom", &kind.bottom},
-                                          std::pair{"spread", &kind.spread}, std::pair{"notch", &kind.notch},
-                                          std::pair{"light", &kind.light}, std::pair{"stick", &kind.stick},
-                                          std::pair{"ceiling", &kind.ceiling}, std::pair{"lift", &kind.lift},
-                                          std::pair{"mouth", &kind.mouth}, std::pair{"pace", &kind.pace}}) {
+        for (const auto& [field, into] :
+             {std::pair{"top", &kind.top}, std::pair{"width", &kind.width}, std::pair{"x", &kind.x},
+              std::pair{"bottom", &kind.bottom}, std::pair{"spread", &kind.spread},
+              std::pair{"notch", &kind.notch}, std::pair{"light", &kind.light},
+              std::pair{"stick", &kind.stick}, std::pair{"ceiling", &kind.ceiling},
+              std::pair{"lift", &kind.lift}, std::pair{"embers", &kind.embers},
+              std::pair{"mouth", &kind.mouth}, std::pair{"pace", &kind.pace}, std::pair{"dome", &kind.dome},
+              std::pair{"cut", &kind.cut}}) {
             auto value = number(field);
             if (!value) {
                 return value.error();
@@ -343,8 +661,12 @@ core::Result<std::vector<FireKind>> parseFireKinds(std::string_view text, std::s
                                    where("notch"));
         }
         if (!kind.top && (kind.width || kind.x || kind.bottom || kind.spread || kind.notch || kind.ceiling ||
-                          kind.lift || kind.mouth)) {
+                          kind.lift || kind.mouth || kind.original || kind.embers || kind.cut ||
+                          !kind.floor.empty() || kind.animated)) {
             return core::makeError("a seat's width, middle and pile go with its top", where("top"));
+        }
+        if (kind.dome && *kind.dome < 0.0f) {
+            return core::makeError("a dome's height, not under 0", where("dome"));
         }
         if (kind.pace && *kind.pace <= 0.0f) {
             return core::makeError("a pace over 0", where("pace"));
