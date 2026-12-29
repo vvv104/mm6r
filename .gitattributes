@@ -3,3 +3,9 @@
 *.png binary
 *.ktx2 binary
 *.glb binary
+
+# The languages GitHub counts: bgfx's shaders and their includes are GLSL,
+# the event opcodes' list C++.
+*.sc linguist-language=GLSL
+shaders/**/*.sh linguist-language=GLSL
+*.inc linguist-language=C++
