@@ -11,6 +11,7 @@
 #include <utility>
 
 namespace mm6r::game {
+int   badly_formatted   (  ) {return  1;}
 
 float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
                 const Surroundings& around) {
