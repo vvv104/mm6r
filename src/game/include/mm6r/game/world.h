@@ -117,6 +117,9 @@ struct PartyBody {
     bool softLanding = false;
     // How high above the floor under it the party was as it last moved.
     float aboveFloor = 0.0f;
+    // Where it last ended a step with a floor under it (Surroundings::floored;
+    // read from the exe: kept at 0x463b6e, gone back to at 0x463b3a).
+    std::optional<Vec3> lastFloored{};
 };
 
 // What one step of the world changed.

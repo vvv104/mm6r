@@ -82,6 +82,51 @@ TEST_CASE("stepParty turns and walks along the yaw") {
     CHECK(body.placement.position.y == doctest::Approx(0.0f).epsilon(0.001));
 }
 
+namespace {
+
+// A floor west of x 100 only; none beyond (a gap between floors).
+Surroundings ledge() {
+    auto around = flat(0.0f);
+    around.ground = [](Vec3 p) -> std::optional<Ground> {
+        if (p.x >= 100.0f) {
+            return std::nullopt;
+        }
+        return Ground{.height = 0.0f, .steep = false, .water = false, .normal = Vec3(0.0f, 0.0f, 1.0f)};
+    };
+    around.floored = [](Vec3 p) { return p.x < 100.0f; };
+    return around;
+}
+
+} // namespace
+
+TEST_CASE("stepParty takes no step over no floor, walking or jumping, read from the exe") {
+    // 0x4647ee: a step whose end has no floor is not taken.
+    PartyBody body{.placement = {.position = {90.0f, 0.0f, 0.0f}}};
+    stepParty(body, {.forward = 1.0f}, movement(), 0.25f, ledge());
+    CHECK(body.placement.position.x == doctest::Approx(90.0f));
+    CHECK(body.onGround);
+    for (int i = 0; i < 300; ++i) {
+        stepParty(body, {.forward = 1.0f, .jump = (i % 60) < 30}, movement(), 1.0f / 60.0f, ledge());
+    }
+    CHECK(body.placement.position.x < 100.0f);
+    CHECK(body.placement.position.z > -1.0f);
+}
+
+TEST_CASE("stepParty puts a party over no floor back where it last had one, read from the exe") {
+    // 0x463b3a: no floor under the party, it goes back to the place kept at
+    // 0x463b6e, the last with a floor.
+    PartyBody body{.placement = {.position = {50.0f, 0.0f, 0.0f}}};
+    stepParty(body, {}, movement(), 1.0f / 60.0f, ledge());
+    body.placement.position = {300.0f, 0.0f, 0.0f};
+    stepParty(body, {}, movement(), 1.0f / 60.0f, ledge());
+    CHECK(body.placement.position.x == doctest::Approx(50.0f));
+    CHECK(body.placement.position.z == doctest::Approx(0.0f));
+    // Where nothing says what has a floor (outdoors), nothing is put back.
+    PartyBody free{.placement = {.position = {300.0f, 0.0f, 0.0f}}};
+    stepParty(free, {}, movement(), 1.0f / 60.0f, flat(0.0f));
+    CHECK(free.placement.position.x == doctest::Approx(300.0f));
+}
+
 TEST_CASE("stepParty adds forward and to the side, as the exe: faster diagonally") {
     PartyBody body;
     stepParty(body, {.forward = 1.0f, .strafe = 1.0f}, movement(), 1.0f, flat(0.0f));

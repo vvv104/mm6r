@@ -3202,6 +3202,44 @@ TEST_CASE("World: the party walks up the 53-degree ramp of the Abandoned Temple 
     }
 }
 
+TEST_CASE("World: indoors the party walks and jumps into no gap between floors, read from the exe" *
+          doctest::skip(!mm6r::test::hasData())) {
+    // Places found by Waschnick (issue #39) where the party stepped or jumped
+    // over no floor and fell without end.
+    struct Place {
+        const char* map;
+        Vec3 from;
+        mm6r::Vec2 towards;
+        bool jumps;
+    };
+    const std::array places{
+        Place{"d01.blv", {12024.0f, 7129.0f, -723.0f}, {11979.0f, 7174.0f}, false},
+        Place{"d04.blv", {-1810.0f, 1568.0f, -3167.0f}, {-1642.0f, 1644.0f}, false},
+        Place{"d20.blv", {72.0f, 3288.0f, 20.0f}, {27.0f, 3243.0f}, false},
+        Place{"d02.blv", {4064.0f, 4099.0f, -655.0f}, {4581.0f, 4657.0f}, true},
+        Place{"d09.blv", {293.0f, -3291.0f, 1.0f}, {1013.0f, -3291.0f}, true},
+        Place{"t1.blv", {-13353.0f, -16234.0f, -1008.0f}, {-14030.0f, -16486.0f}, true},
+    };
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto movement = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().movement;
+    for (const auto& place : places) {
+        CAPTURE(std::string(place.map));
+        World world(maps.value(), kTravel);
+        const float yaw = std::atan2(place.towards.y - place.from.y, place.towards.x - place.from.x);
+        REQUIRE(world.enter(place.map, {.position = place.from, .yaw = yaw}).ok());
+        for (int i = 0; i < 300; ++i) {
+            REQUIRE(
+                world.step({.forward = 1.0f, .jump = place.jumps && (i % 60) < 30}, movement, 1.0f / 60.0f)
+                    .ok());
+        }
+        const Vec3 end = world.party().position;
+        CAPTURE(end);
+        CHECK(world.collider().floorUnder(end, end.z + movement.height).has_value());
+        CHECK(end.z > place.from.z - 1000.0f);
+    }
+}
+
 TEST_CASE("World: indoors an outline is seen once one of its faces is on screen, of faces not invisible" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
@@ -6968,7 +7006,16 @@ TEST_CASE(
             }
         }
         seen.away = strayed.size();
-        stay({20000.0f, 20000.0f, 0.0f}, 60 * 90);
+        // Far away on a floor of the map (a party over none goes back to
+        // where it last had one, as the exe): where the monster farthest
+        // from the hidden place began.
+        Vec3 far = hidden;
+        for (std::size_t i = 0; i < world.monsters().size(); ++i) {
+            if (glm::length(start(i) - hidden) > glm::length(far - hidden)) {
+                far = start(i);
+            }
+        }
+        stay(far, 60 * 90);
         for (const auto i : strayed) {
             seen.home += glm::length(placeOf(world.monsters()[i]) - start(i)) < 1100.0f ? 1 : 0;
         }

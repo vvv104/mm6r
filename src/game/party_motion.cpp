@@ -12,7 +12,9 @@
 
 namespace mm6r::game {
 
-float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
+namespace {
+
+float moveParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
                 const Surroundings& around) {
     Placement& at = body.placement;
     // Running turns and goes forward faster; back and to the side it walks
@@ -151,7 +153,10 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         const auto ceiling = around.ceiling(Vec3(at.position.x, at.position.y, feet));
         return ceiling && *ceiling < feet + movement.height - movement.ceilingGive;
     };
-    if (tooHigh || intoWater() || tooLow()) {
+    // Over no floor at all (a gap between floors indoors) the party does not
+    // step (read from the exe: 0x4647ee-0x46483f), walking, jumping or flying.
+    const bool overNothing = around.floored && !around.floored(at.position);
+    if (tooHigh || overNothing || intoWater() || tooLow()) {
         at.position.x = from.x;
         at.position.y = from.y;
         floor = around.ground(at.position);
@@ -243,6 +248,29 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         const float fell = body.highest - floor->height;
         body.highest = floor->height;
         return std::exchange(body.softLanding, false) ? 0.0f : std::max(fell, 0.0f);
+    }
+    return 0.0f;
+}
+
+} // namespace
+
+float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement& movement, float seconds,
+                const Surroundings& around) {
+    const float fell = moveParty(body, input, movement, seconds, around);
+    if (!around.floored) {
+        return fell;
+    }
+    // Ending a step with a floor under it, the party's place is kept; with
+    // none (put there, or the step refused over a gap) it goes back to that
+    // place (read from the exe: kept at 0x463b6e, gone back to at 0x463b3a).
+    Placement& at = body.placement;
+    if (around.floored(at.position)) {
+        body.lastFloored = at.position;
+        return fell;
+    }
+    if (body.lastFloored) {
+        at.position = *body.lastFloored;
+        body.highest = at.position.z;
     }
     return 0.0f;
 }
@@ -388,6 +416,10 @@ Surroundings indoorSurroundings(const Collider& collider, const rules::Movement&
                 [&collider, &movement](Vec3 from, Vec3 to) {
                     return collider.walksInto(from, to, movement.radius, movement.height,
                                               movement.stepHeight);
+                },
+            .floored =
+                [&collider, &movement](Vec3 feet) {
+                    return collider.floorUnder(feet, feet.z + movement.height).has_value();
                 }};
 }
 

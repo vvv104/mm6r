@@ -32,6 +32,11 @@ struct Surroundings {
     // Whether going from the first place to the second walks into a monster
     // (Collider::walksInto): the step is not taken at all.
     std::function<bool(Vec3, Vec3)> blocked{};
+    // Whether there is a floor under (x, y) at all, up to the party's height
+    // above its feet (indoors, read from the exe: a step over none is not
+    // taken, and a party over none goes back to where it last had one);
+    // empty where there always is (outdoors, the terrain).
+    std::function<bool(Vec3)> floored{};
 };
 
 // Advances the party by `seconds` (08-gameplay-systems.md, read from the
