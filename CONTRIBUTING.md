@@ -38,7 +38,10 @@ and [`docs/en/`](docs/en/); this page is the part a contributor needs.
   Dependencies come through Conan only; no vendored third-party sources.
 - **Zero warnings**, never suppressed (`/W4 /WX`, `-Werror`): rewrite the call instead.
 - **clang-format 20.1.8** on every file you touch (the repository's `.clang-format`; CI checks it):
-  `pip install clang-format==20.1.8`, then `clang-format -i <files>`.
+  `pip install clang-format==20.1.8`, then `clang-format -i <files>`. Or let it be done at
+  every commit: `pip install pre-commit`, then `pre-commit install` once (`.pre-commit-config.yaml`).
+  When the check fails, the run keeps a ready patch, the artifact `clang-format-patch`:
+  `git apply clang-format.patch`.
 - **Tests first** where you can: a fix comes with a test that fails without it
   ([`docs/en/10-testing.md`](docs/en/10-testing.md)).
 - No machine-specific paths in tracked files. `python scripts/check_repository.py` must pass.

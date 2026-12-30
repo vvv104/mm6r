@@ -26,10 +26,24 @@ jobs:
           python-version: "3.12"
       - name: No original data, no machine-specific paths
         run: python scripts/check_repository.py
+      # Formatted in place: what differs is the patch a contributor applies
+      # (kept with the run), nothing is written into the pull request.
       - name: clang-format
         run: |
           pip install clang-format==20.1.8
-          git ls-files '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
+          git ls-files '*.h' '*.cpp' | xargs clang-format -i
+          if ! git diff --exit-code > clang-format.patch; then
+            cat clang-format.patch
+            echo "::error::The formatting differs: download the artifact clang-format-patch of this run and run 'git apply clang-format.patch' (or format with clang-format 20.1.8, see CONTRIBUTING.md)."
+            exit 1
+          fi
+      - name: The formatting patch
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clang-format-patch
+          path: clang-format.patch
+          if-no-files-found: ignore
 
   # A push to main that carries exactly the files its pull request tested
   # needs no second build (docs/en/10-testing.md): the pull request's run
