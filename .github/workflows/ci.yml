@@ -51,13 +51,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/ci_main_verified.py
 
-  # The builds start only once the cheap checks have passed, and the first
-  # platform that fails stops the others: a failing run costs minutes, not
-  # the whole matrix.
+  # The builds run beside the cheap checks, not after them, so that a pull
+  # request learns of its builds even with a line badly formatted (main's
+  # protection still asks for the checks); the first platform that fails
+  # stops the others: a failing run costs minutes, not the whole matrix.
   build:
     name: ${{ matrix.name }}
-    needs: [checks, verified]
-    if: ${{ !cancelled() && needs.checks.result == 'success' }}
+    needs: [verified]
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true

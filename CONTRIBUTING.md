@@ -37,7 +37,8 @@ and [`docs/en/`](docs/en/); this page is the part a contributor needs.
 - C++20, built with the CMake presets and Conan 2 (commands in [`CLAUDE.md`](CLAUDE.md)).
   Dependencies come through Conan only; no vendored third-party sources.
 - **Zero warnings**, never suppressed (`/W4 /WX`, `-Werror`): rewrite the call instead.
-- **clang-format 20.1.8** on every file you touch.
+- **clang-format 20.1.8** on every file you touch (the repository's `.clang-format`; CI checks it):
+  `pip install clang-format==20.1.8`, then `clang-format -i <files>`.
 - **Tests first** where you can: a fix comes with a test that fails without it
   ([`docs/en/10-testing.md`](docs/en/10-testing.md)).
 - No machine-specific paths in tracked files. `python scripts/check_repository.py` must pass.
