@@ -1207,6 +1207,7 @@ struct Pick {
     std::optional<std::size_t> item;
     std::optional<std::size_t> monster;
     std::optional<std::size_t> decoration;
+    bool facing = false; // a face turned to the eye
 };
 
 void consider(std::optional<Pick>& best, std::optional<float> distance, std::uint16_t event,
@@ -1224,6 +1225,33 @@ void consider(std::optional<Pick>& best, std::optional<float> distance, std::uin
 
 Vec3 normalOf(const std::array<std::int32_t, 3>& normal) {
     return {static_cast<float>(normal[0]), static_cast<float>(normal[1]), static_cast<float>(normal[2])};
+}
+
+// Of faces in one plane (a lever on a wall, a door in it) the one turned to
+// the eye is met, and of those alike in that the one with an event.
+void considerFace(std::optional<Pick>& best, std::span<const Vec3> points, Vec3 normal, std::uint16_t event,
+                  Vec3 eye, Vec3 direction, float reach) {
+    constexpr float kOnePlane = 0.1f; // more than the distances round apart
+    const auto distance = rayPolygon(points, normal, eye, direction, reach);
+    if (!distance) {
+        return;
+    }
+    const Pick met{.distance = *distance,
+                   .event = event,
+                   .item = std::nullopt,
+                   .monster = std::nullopt,
+                   .decoration = std::nullopt,
+                   .facing = glm::dot(normal, direction) < 0.0f};
+    const auto rank = [](const Pick& pick) { return std::pair(pick.facing, pick.event != 0); };
+    if (!best) {
+        best = met;
+        return;
+    }
+    const bool onePlane = std::abs(met.distance - best->distance) <= kOnePlane;
+    const bool byRank = onePlane && rank(met) != rank(*best);
+    if (byRank ? rank(met) > rank(*best) : met.distance < best->distance) {
+        best = met;
+    }
 }
 
 // Every decoration that has a size blocks the ray; those with an event can be
@@ -1314,7 +1342,7 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
                 face.extra < geometry.faceExtras.size()) {
                 event = geometry.faceExtras[face.extra].event;
             }
-            consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, distance), event);
+            considerFace(best, points, normalOf(face.normal), event, eye, direction, distance);
         }
         considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations,
                             m_decorationKinds, eye, direction, distance);
@@ -1336,8 +1364,9 @@ World::Target World::targetAlong(Vec3 eye, Vec3 direction, float distance, float
                     }
                 }
                 const bool clickable = (face.attributes & data::OdmFace::kClickable) != 0 && face.event > 0;
-                consider(best, rayPolygon(points, normalOf(face.normal), eye, direction, distance),
-                         clickable ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0});
+                considerFace(best, points, normalOf(face.normal),
+                             clickable ? static_cast<std::uint16_t>(face.event) : std::uint16_t{0}, eye,
+                             direction, distance);
             }
         }
         considerDecorations(best, geometry.decorations, m_maps->decorations(), m_goneDecorations,

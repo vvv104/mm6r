@@ -509,6 +509,65 @@ TEST_CASE("World clicks the faces of buildings and decorations with events") {
     CHECK(said(world) == std::vector<std::string>{"Well"});
 }
 
+TEST_CASE("World clicks a lever in the plane of a wall, whichever face is first in the map") {
+    // The wall of the room beyond, in the lever's plane and facing away.
+    for (const bool wallFirst : {true, false}) {
+        CAPTURE(wallFirst);
+        FakeMaps maps;
+        maps.indoorMap = doorRoom(mm6r::data::BlvFace::kClickable);
+        maps.indoorMap.state.doors.clear();
+        auto& faces = maps.indoorMap.geometry.faces;
+        mm6r::data::BlvFace wall;
+        wall.vertices = {3, 2, 1, 0};
+        wall.normal = {-65536, 0, 0};
+        faces.insert(wallFirst ? faces.begin() : faces.end(), wall);
+        maps.scripts.emplace_back("d01", doorScript());
+        World world(maps, kTravel);
+        REQUIRE(world.enter("d01.blv", {}).ok());
+        const Vec3 west(-1.0f, 0.0f, 0.0f);
+        CHECK(world.hint({100.0f, 0.0f, 100.0f}, west, 384.0f) == "Door");
+        CHECK(world.act({100.0f, 0.0f, 100.0f}, west, 384.0f));
+        CHECK(said(world) == std::vector<std::string>{"It opens"});
+        // From the room beyond only its wall is seen, not the lever's back.
+        CHECK_FALSE(world.act({-100.0f, 0.0f, 100.0f}, -west, 384.0f));
+    }
+}
+
+TEST_CASE("World clicks a house's door in the plane of its wall, not one behind the wall") {
+    using mm6r::data::EvtOp;
+    for (const bool wallFirst : {true, false}) {
+        for (const std::int32_t behind : {0, 8}) {
+            CAPTURE(wallFirst);
+            CAPTURE(behind);
+            FakeMaps maps;
+            mm6r::data::OdmModel house;
+            house.vertices = {{0, -100, 0},      {0, 100, 0},      {0, 100, 200},      {0, -100, 200},
+                              {-behind, -40, 0}, {-behind, 40, 0}, {-behind, 40, 150}, {-behind, -40, 150}};
+            mm6r::data::OdmFace wall;
+            wall.vertices = {0, 1, 2, 3};
+            wall.normal = {65536, 0, 0};
+            mm6r::data::OdmFace door = wall;
+            door.vertices = {4, 5, 6, 7};
+            door.attributes = mm6r::data::OdmFace::kClickable;
+            door.event = 6;
+            house.faces = wallFirst ? std::vector{wall, door} : std::vector{door, wall};
+            maps.models = {house};
+            std::vector<std::byte> bytes;
+            addRecord(bytes, 6, 0, EvtOp::StatusText, {0, 0, 0, 0});
+            maps.scripts.emplace_back(
+                "oute3",
+                mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                      .strings = {"Shop"}});
+            World world(maps, kTravel);
+            REQUIRE(world.enter("oute3.odm", {}).ok());
+            // Straight on and aslant, where the two distances round apart.
+            for (const Vec3 eye : {Vec3(200.0f, 0.0f, 50.0f), Vec3(137.0f, 211.0f, 93.0f)}) {
+                CHECK(world.act(eye, Vec3(0.0f, 7.0f, 61.0f) - eye, 384.0f) == (behind == 0));
+            }
+        }
+    }
+}
+
 TEST_CASE("World: the trigger runs the event of a building's face, clickable or not, as the exe") {
     using mm6r::data::EvtOp;
     FakeMaps maps;
@@ -2869,6 +2928,61 @@ TEST_CASE("game: the doors and shops of New Sorpigal show their hints" *
     }
     CHECK(clickable > 20);
     CHECK(hinted * 10 >= clickable * 9);
+}
+
+TEST_CASE("game: a lever and two house doors in the plane of a wall are clicked" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    World world(maps.value(), kTravel);
+    // From a little in front of a face of `event`, looking at its middle.
+    const auto clicked = [&](std::uint16_t event, const std::vector<Vec3>& points,
+                             const std::array<std::int32_t, 3>& facing) {
+        Vec3 centre(0.0f);
+        for (const auto& point : points) {
+            centre += point / static_cast<float>(points.size());
+        }
+        const Vec3 normal = Vec3(static_cast<float>(facing[0]), static_cast<float>(facing[1]),
+                                 static_cast<float>(facing[2])) /
+                            65536.0f;
+        return world.pointed(centre + (normal * 50.0f), -normal, 384.0f).event == event;
+    };
+    REQUIRE(world.enter("d04.blv", {}).ok());
+    REQUIRE(world.indoor() != nullptr);
+    REQUIRE(world.doors() != nullptr);
+    bool lever = false;
+    const auto& inside = world.indoor()->geometry;
+    for (const auto& face : inside.faces) {
+        if ((face.attributes & mm6r::data::BlvFace::kClickable) != 0 &&
+            face.extra < inside.faceExtras.size() && inside.faceExtras[face.extra].event == 52) {
+            std::vector<Vec3> points;
+            for (const auto id : face.vertices) {
+                points.push_back(world.doors()->vertices()[id]);
+            }
+            lever = lever || clicked(52, points, face.normal);
+        }
+    }
+    CHECK(lever);
+    REQUIRE(world.enter("outb1.odm", {}).ok());
+    REQUIRE(world.outdoor() != nullptr);
+    for (const std::uint16_t event : {std::uint16_t{58}, std::uint16_t{60}}) {
+        CAPTURE(event);
+        bool door = false;
+        for (const auto& model : world.outdoor()->geometry.models) {
+            for (const auto& face : model.faces) {
+                if ((face.attributes & mm6r::data::OdmFace::kClickable) != 0 && face.event == event) {
+                    std::vector<Vec3> points;
+                    for (const auto id : face.vertices) {
+                        const auto& v = model.vertices[id];
+                        points.emplace_back(static_cast<float>(v[0]), static_cast<float>(v[1]),
+                                            static_cast<float>(v[2]));
+                    }
+                    door = door || clicked(event, points, face.normal);
+                }
+            }
+        }
+        CHECK(door);
+    }
 }
 
 TEST_CASE("game: the events of New Sorpigal take the party into Gharik's Forge and back" *
