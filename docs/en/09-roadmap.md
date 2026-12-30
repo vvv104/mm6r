@@ -145,6 +145,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [ ] Modern pipeline: Forward+, lighting, shadows, sky, post-processing (05)
 - [ ] Terrain in chunks with distance LOD and mask-based tile transitions (05)
 - [ ] Smooth terrain: the outdoor ground without the corners of its grid (the concept below; 05, deviations)
+- [ ] A setting of quality against speed, for weak graphics cards: the heavy effects lowered or left out each on its own (shadows: none, the sun's, the sun's and the fires'; water: flat or with waves; clouds: simple or with depth) and the world drawn at a lower resolution, stretched over the window; what costs most found first by the GPU time of each pass (F12); the user's AMD Radeon 610M, about 12 FPS outdoors as a player's GeForce GT 620, is the weak machine it is checked on (05, 06)
 - [x] Smooth day and night: light changes without the original's jumps at 21:00 and 5:00, a sun moving across the sky by day with shadows of houses and trees following it, moon and stars at night; the time of day is seen in the world itself, so the day/night picture next to the minimap is no longer needed, and waiting does not cover the view with the rest dialog — time is seen passing (05, 06)
 - [x] New sky and water: the sky drawn anew instead of the original's flat cloud texture (clouds with depth that move with the wind and colour with the hour), the sea and rivers with waves, reflections of the sky and shores, and foam at the coast (05)
 - [ ] `mm6tool coverage`, `validate-pack`, `upscale` (07)
