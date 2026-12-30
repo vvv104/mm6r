@@ -55,7 +55,8 @@ and [`docs/en/`](docs/en/); this page is the part a contributor needs.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/)
   (`fix(data): ...`, `feat(app): ...`) and say what the change is.
 - Say what you checked and on which system, and what you could not check.
-- CI builds and tests on Windows, Linux and macOS; a first-time contributor's run starts once
+- CI builds and tests on Windows and Linux (macOS when the maintainer runs it by hand, and
+  before every release); a first-time contributor's run starts once
   the maintainer approves it. Only green pull requests are merged, always by "Rebase and
   merge", so that `main` stays one straight line.
 

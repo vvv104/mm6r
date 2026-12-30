@@ -7,12 +7,16 @@ on:
   push:
     branches: [main]
     paths-ignore: ["docs/**", "*.md"]
+  # By hand (Actions, CI, Run workflow) on any branch: the platforms with
+  # macOS, which pull requests and main do not build (GitHub's macOS
+  # runners are often not to be had); before every release on main.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -77,19 +81,14 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        include:
-          - name: Windows MSVC
-            os: windows-latest
-          - name: Linux GCC
-            os: ubuntu-latest
-            cc: gcc
-            cxx: g++
-          - name: Linux Clang
-            os: ubuntu-latest
-            cc: clang
-            cxx: clang++
-          - name: macOS AppleClang
-            os: macos-latest
+        # macOS only when run by hand (workflow_dispatch above).
+        include: >-
+          ${{ fromJSON(format('[{0}{1}]',
+          '{"name": "Windows MSVC", "os": "windows-latest"},
+          {"name": "Linux GCC", "os": "ubuntu-latest", "cc": "gcc", "cxx": "g++"},
+          {"name": "Linux Clang", "os": "ubuntu-latest", "cc": "clang", "cxx": "clang++"}',
+          github.event_name == 'workflow_dispatch'
+          && ', {"name": "macOS AppleClang", "os": "macos-latest"}' || '')) }}
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}

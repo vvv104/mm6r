@@ -10,9 +10,10 @@
 
 ## Ворота CI
 
-1. PR в `main` зелёный на всех платформенных джобах (Windows MSVC, Linux GCC, Linux Clang, macOS AppleClang, sanitizers).
+1. PR в `main` зелёный на всех платформенных джобах (Windows MSVC, Linux GCC, Linux Clang, sanitizers); macOS AppleClang для PR не собирается (`10-testing.md`).
 2. Merge в `main`.
 3. `main` зелёный после merge: либо подтверждено без пересборки, потому что в `main` ровно те файлы, что проверил PR, либо полной сборкой (`10-testing.md`).
+   Затем CI, запущенный вручную на `main` (Actions, CI, Run workflow), зелёный и с macOS AppleClang.
 4. Только после этого — тег.
 
 Тег на красном или непроверенном коммите не ставится. Если сборка по тегу упала — тег удаляется, исправление идёт обычным путём через PR, затем новый тег со следующим `PATCH`.
