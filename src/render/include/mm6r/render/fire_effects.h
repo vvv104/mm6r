@@ -74,6 +74,13 @@ struct PlasmaBall {
     // life gone (0 to 1); below 0, a ball flying.
     float swell = 1.0f;
     float burst = -1.0f;
+    // A burning rock (assets::ObjectLight::rock): where it flies (a unit
+    // vector; none, its fire torn upward) and how long its tail, in radii.
+    bool rock = false;
+    Vec3 way{0.0f};
+    float tail = 0.0f;
+    bool flash = false;            // a burst opening with a white flash
+    float trailFire = 1.0f / 3.0f; // the share of its smoke's life that burns
 };
 
 // A puff of the smoke a fireball leaves behind it (shaders/smoke): where,
@@ -83,7 +90,8 @@ struct SmokePuff {
     float radius = 0.0f;
     float age = 0.0f;
     float seed = 0.0f;
-    std::size_t sector = 0; // drawn while its sector is (0: always)
+    std::size_t sector = 0;   // drawn while its sector is (0: always)
+    float fire = 1.0f / 3.0f; // the share of its life it still burns
 };
 
 // Fires drawn by the GPU (05-rendering.md, shaders/fire): a rag wrapped round

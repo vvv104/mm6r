@@ -1174,7 +1174,8 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
             now.push_back({.at = ball.middle,
                            .born = 0.0,
                            .sector = static_cast<u16>(ball.sector),
-                           .size = ball.radius});
+                           .size = ball.radius,
+                           .fire = ball.trailFire});
         }
         const float apart = m_balls.empty() ? 1.0f : std::max(m_balls.front().radius / 3.0f, 4.0f);
         assets::leaveTrail(m_smoke, now, seconds, apart, kSmokeLife);
@@ -1191,7 +1192,8 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                          .radius = mark.size * (0.5f + (1.6f * age)),
                          .age = age,
                          .seed = static_cast<float>(std::fmod(mark.born * 7.13, 97.0)),
-                         .sector = mark.sector});
+                         .sector = mark.sector,
+                         .fire = mark.fire});
     }
     if (m_indoor) {
         light.drops.fill(Vec4(0.0f, 0.0f, -1.0f, 0.0f));
@@ -1347,17 +1349,24 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
         if (kind == lights.end() || (!kind->ball && !kind->burstOf)) {
             continue;
         }
-        const float radius = ballRadius(kind->burstOf.value_or(objects[i].kind));
+        const float radius = ballRadius(kind->burstOf.value_or(objects[i].kind)) * kind->size;
         if (radius <= 0.0f) {
             continue;
         }
         PlasmaBall ball{.middle = objects[i].position,
                         .radius = radius,
                         .sector = objects[i].sector,
-                        .seed = static_cast<float>(i) * 13.7f};
+                        .seed = static_cast<float>(i) * 13.7f,
+                        .rock = kind->rock,
+                        .tail = kind->tail,
+                        .flash = kind->flash,
+                        .trailFire = kind->trailFire};
         if (kind->burstOf) {
             ball.burst = 1.0f - std::clamp(objects[i].burstLeft.value_or(1.0f), 0.0f, 1.0f);
             ball.swell = assets::burstRadius(1.0f, kind->grow, ball.burst);
+        }
+        if (const float speed = glm::length(objects[i].velocity); speed > 0.0f) {
+            ball.way = objects[i].velocity / speed;
         }
         m_balls.push_back(ball);
         for (auto& sprite : built) {

@@ -16,6 +16,7 @@ struct TrailMark {
     double born = 0.0;
     u16 sector = 0;
     float size = 0.0f;
+    float fire = 0.0f; // the share of its life a puff of smoke still burns
 };
 
 // Leaves in `marks` a mark at each of `now` (where things are this moment;

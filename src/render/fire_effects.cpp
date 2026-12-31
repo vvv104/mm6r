@@ -48,9 +48,11 @@ constexpr float kFreeReach = 20.0f;
 constexpr float kFreeDepth = 8.0f;
 constexpr float kFreeTallest = 1.35f;
 
-// How far a ball's boiling edge may stand out of its radius (the shader's
-// BALL_REACH).
+// How far a ball's boiling edge may stand out of its radius; a rock's fire
+// round it, past which its tail runs (the shader's ROCK_FIRE, and a margin
+// for its torn edge).
 constexpr float kBallReach = 1.3f;
+constexpr float kRockReach = 1.1f;
 // Its own seconds kept small, for the precision of the noise: within a while
 // after which every drift of the noise has gone whole rounds of its 289
 // cells, so that nothing jumps.
@@ -83,6 +85,7 @@ struct FireEffects::State {
     bgfx::UniformHandle ballAt = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle ballEye = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle ballBurst = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle ballWay = BGFX_INVALID_HANDLE;
     bgfx::ProgramHandle smoke = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle puffAt = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle puffLook = BGFX_INVALID_HANDLE;
@@ -119,6 +122,7 @@ core::Result<std::unique_ptr<FireEffects>> FireEffects::create() {
     state->ballAt = bgfx::createUniform("u_ballAt", bgfx::UniformType::Vec4);
     state->ballEye = bgfx::createUniform("u_ballEye", bgfx::UniformType::Vec4);
     state->ballBurst = bgfx::createUniform("u_ballBurst", bgfx::UniformType::Vec4);
+    state->ballWay = bgfx::createUniform("u_ballWay", bgfx::UniformType::Vec4);
     state->base = bgfx::createUniform("u_fireBase", bgfx::UniformType::Vec4);
     state->shape = bgfx::createUniform("u_fireShape", bgfx::UniformType::Vec4);
     state->eye = bgfx::createUniform("u_fireEye", bgfx::UniformType::Vec4);
@@ -152,6 +156,7 @@ FireEffects::~FireEffects() {
     bgfx::destroy(m_state->base);
     bgfx::destroy(m_state->program);
     bgfx::destroy(m_state->ballBurst);
+    bgfx::destroy(m_state->ballWay);
     bgfx::destroy(m_state->ballEye);
     bgfx::destroy(m_state->ballAt);
     bgfx::destroy(m_state->ball);
@@ -215,7 +220,7 @@ void FireEffects::drawSmoke(const Camera& camera, std::span<const SmokePuff> puf
         v[3] = corner(-1.0f, 1.0f);
         const auto own = static_cast<float>(std::fmod(seconds + static_cast<double>(puff->seed), kRound));
         const std::array<float, 4> at{puff->middle.x, puff->middle.y, puff->middle.z, puff->radius};
-        const std::array<float, 4> look{puff->age, puff->seed, own, 0.0f};
+        const std::array<float, 4> look{puff->age, puff->seed, own, std::max(puff->fire, 0.01f)};
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);
         bgfx::setUniform(m_state->puffAt, at.data());
@@ -239,7 +244,11 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
             continue;
         }
         const float size = ball.radius * ball.swell;
-        const float radius = size * kBallReach;
+        // A rock flying: its fire round it and its tail; the sphere about
+        // its middle holds both.
+        const bool rock = ball.rock && ball.burst < 0.0f;
+        const float reach = rock ? kRockReach + ball.tail : kBallReach;
+        const float radius = size * reach;
         const Vec3 toEye = camera.position - ball.middle;
         const float distance = glm::length(toEye);
         const bool inside = distance <= radius * 1.05f;
@@ -269,12 +278,14 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
         const auto own = static_cast<float>(std::fmod(seconds + static_cast<double>(ball.seed), kRound));
         const std::array<float, 4> at{ball.middle.x, ball.middle.y, ball.middle.z, size};
         const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
-        const std::array<float, 4> burst{ball.burst, 0.0f, 0.0f, 0.0f};
+        const std::array<float, 4> burst{ball.burst, rock ? 1.0f : 0.0f, ball.flash ? 1.0f : 0.0f, reach};
+        const std::array<float, 4> way{ball.way.x, ball.way.y, ball.way.z, ball.tail};
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);
         bgfx::setUniform(m_state->ballAt, at.data());
         bgfx::setUniform(m_state->ballEye, eye.data());
         bgfx::setUniform(m_state->ballBurst, burst.data());
+        bgfx::setUniform(m_state->ballWay, way.data());
         bgfx::setState(kState);
         render::submit(reflection ? kReflectionView : kWorldView, m_state->ball);
     }

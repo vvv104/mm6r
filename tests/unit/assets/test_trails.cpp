@@ -16,7 +16,8 @@ TEST_CASE("leaveTrail leaves a mark each `apart` of the way, and drops the old o
         const std::vector<TrailMark> now{{.at = Vec3(static_cast<float>(frame) * 10.0f, 0.0f, 0.0f),
                                           .born = 0.0,
                                           .sector = 3,
-                                          .size = 20.0f}};
+                                          .size = 20.0f,
+                                          .fire = 0.6f}};
         leaveTrail(marks, now, seconds, 50.0f, 2.0f);
     }
     // One mark each 50 units of its 1000 (the first at 0).
@@ -24,6 +25,7 @@ TEST_CASE("leaveTrail leaves a mark each `apart` of the way, and drops the old o
     CHECK(marks.front().at.x == doctest::Approx(0.0f));
     CHECK(marks.front().sector == 3);
     CHECK(marks.front().size == doctest::Approx(20.0f));
+    CHECK(marks.front().fire == doctest::Approx(0.6f));
     CHECK(marks[1].at.x == doctest::Approx(50.0f));
     CHECK(marks[1].born == doctest::Approx(0.05));
 

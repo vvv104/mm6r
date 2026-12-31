@@ -5254,7 +5254,8 @@ void InGame::showGround() {
                            .kind = missile.kind,
                            .sector = sector,
                            .yaw = yaw,
-                           .burstLeft = left});
+                           .burstLeft = left,
+                           .velocity = missile.velocity});
     }
     m_view->setObjects(objects);
     m_shownGround = m_world.groundChanges();

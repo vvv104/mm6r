@@ -93,6 +93,7 @@ struct ObjectSprite {
     float yaw = 0.0f; // the way it faces (a missile: where it flies), radians as SpritePlacement's
     // A burst's life left, 1 at its start to 0; none for one not bursting.
     std::optional<float> burstLeft{};
+    Vec3 velocity{0.0f}; // a missile's, units a second
 };
 
 // The objects with the sprite groups of their kinds; those whose kind is not

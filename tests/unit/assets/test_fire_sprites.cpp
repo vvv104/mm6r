@@ -542,6 +542,61 @@ TEST_CASE("parseObjectLights reads a burst drawn as a ball's, swelling to `grow`
             .ok());
 }
 
+TEST_CASE("parseObjectLights reads a burning rock: its tail, its trail's fire and its burst's flash") {
+    const auto lights = mm6r::assets::parseObjectLights(
+        R"({"objects": [{"object": 1080, "light": 540, "ball": true, "rock": true, "tail": 2.5, "trailFire": 0.6},
+                        {"object": 1081, "light": 2040, "burstOf": 1080, "grow": 3, "flash": true}]})",
+        "fires.json");
+    REQUIRE(lights.ok());
+    REQUIRE(lights.value().size() == 2);
+    CHECK(lights.value()[0].rock);
+    CHECK(lights.value()[0].tail == 2.5f);
+    CHECK(lights.value()[0].trailFire == 0.6f);
+    CHECK_FALSE(lights.value()[0].flash);
+    CHECK(lights.value()[1].flash);
+    CHECK_FALSE(lights.value()[1].rock);
+    // A ball by default: no rock, no tail, its smoke burning a third of its life.
+    const auto plain =
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "ball": true}]})", "f");
+    REQUIRE(plain.ok());
+    CHECK_FALSE(plain.value()[0].rock);
+    CHECK(plain.value()[0].tail == 0.0f);
+    CHECK(plain.value()[0].trailFire == doctest::Approx(1.0f / 3.0f));
+    // A rock only as a ball, a tail only with a rock, the trail's fire within
+    // 0 to 1, a flash only with burstOf.
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "rock": true}]})", "f")
+            .ok());
+    CHECK_FALSE(mm6r::assets::parseObjectLights(
+                    R"({"objects": [{"object": 1, "light": 9, "ball": true, "tail": 2}]})", "f")
+                    .ok());
+    CHECK_FALSE(mm6r::assets::parseObjectLights(
+                    R"({"objects": [{"object": 1, "light": 9, "ball": true, "trailFire": 1.5}]})", "f")
+                    .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "flash": true}]})", "f")
+            .ok());
+}
+
+TEST_CASE("parseObjectLights reads a ball's or a burst's size against the original's picture") {
+    const auto lights = mm6r::assets::parseObjectLights(
+        R"({"objects": [{"object": 1080, "light": 540, "ball": true, "size": 2},
+                        {"object": 1081, "light": 2040, "burstOf": 1080, "size": 1.5},
+                        {"object": 1050, "light": 900, "ball": true}]})",
+        "fires.json");
+    REQUIRE(lights.ok());
+    REQUIRE(lights.value().size() == 3);
+    CHECK(lights.value()[0].size == 2.0f);
+    CHECK(lights.value()[1].size == 1.5f);
+    CHECK(lights.value()[2].size == 1.0f);
+    // Over 0, and only for a ball or its burst.
+    CHECK_FALSE(mm6r::assets::parseObjectLights(
+                    R"({"objects": [{"object": 1, "light": 9, "ball": true, "size": 0}]})", "f")
+                    .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "size": 2}]})", "f").ok());
+}
+
 TEST_CASE("underPot keeps the pot, takes the flame out by its place, the logs steady") {
     Image frame(12, 12);
     Image steady(12, 12);

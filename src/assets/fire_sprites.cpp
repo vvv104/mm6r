@@ -736,6 +736,38 @@ core::Result<std::vector<ObjectLight>> parseObjectLights(std::string_view text, 
             }
             light.grow = entry.at("grow").get<float>();
         }
+        if (entry.contains("rock")) {
+            if (!light.ball || !entry.at("rock").is_boolean()) {
+                return core::makeError("true or false, with ball", where("rock"));
+            }
+            light.rock = entry.at("rock").get<bool>();
+        }
+        if (entry.contains("tail")) {
+            if (!light.rock || !entry.at("tail").is_number() || entry.at("tail").get<float>() < 0.0f) {
+                return core::makeError("0 or more, with rock", where("tail"));
+            }
+            light.tail = entry.at("tail").get<float>();
+        }
+        if (entry.contains("trailFire")) {
+            if (!entry.at("trailFire").is_number() || entry.at("trailFire").get<float>() <= 0.0f ||
+                entry.at("trailFire").get<float>() > 1.0f) {
+                return core::makeError("over 0, 1 at the most", where("trailFire"));
+            }
+            light.trailFire = entry.at("trailFire").get<float>();
+        }
+        if (entry.contains("flash")) {
+            if (!light.burstOf || !entry.at("flash").is_boolean()) {
+                return core::makeError("true or false, with burstOf", where("flash"));
+            }
+            light.flash = entry.at("flash").get<bool>();
+        }
+        if (entry.contains("size")) {
+            if ((!light.ball && !light.burstOf) || !entry.at("size").is_number() ||
+                entry.at("size").get<float>() <= 0.0f) {
+                return core::makeError("over 0, with ball or burstOf", where("size"));
+            }
+            light.size = entry.at("size").get<float>();
+        }
         lights.push_back(light);
     }
     return lights;

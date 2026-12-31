@@ -17,7 +17,11 @@ void leaveTrail(std::vector<TrailMark>& marks, std::span<const TrailMark> now, d
             return seconds - mark.born < kFresh && glm::length(mark.at - thing.at) < apart;
         });
         if (!near) {
-            marks.push_back({.at = thing.at, .born = seconds, .sector = thing.sector, .size = thing.size});
+            marks.push_back({.at = thing.at,
+                             .born = seconds,
+                             .sector = thing.sector,
+                             .size = thing.size,
+                             .fire = thing.fire});
         }
     }
 }

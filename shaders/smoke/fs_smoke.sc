@@ -11,7 +11,7 @@ $input v_world
 #include <bgfx_shader.sh>
 
 uniform vec4 u_puffAt;   // xyz: the puff's middle, w: its radius (map units)
-uniform vec4 u_puffLook; // x: its age, 0..1 of its life, y: its seed, z: seconds (its own)
+uniform vec4 u_puffLook; // x: its age, 0..1 of its life, y: its seed, z: seconds (its own), w: the share it burns
 uniform vec4 u_puffEye;  // xyz: the eye
 
 #include "fire.sh"
@@ -36,7 +36,10 @@ void main()
 	{
 		discard;
 	}
+	// Burning for the share of its life u_puffLook.w (a third behind a
+	// fireball, longer behind a burning rock), cooling as it goes.
+	float burning = max(1.0 - age / u_puffLook.w, 0.0);
 	vec3 grey = vec3(0.21, 0.2, 0.19) * (0.7 + 0.6 * billow);
-	vec3 glow = fireColour(clamp(0.7 - age * 1.5, 0.0, 1.0)) * max(1.0 - age * 3.0, 0.0);
+	vec3 glow = fireColour(clamp(0.7 - 0.5 * age / u_puffLook.w, 0.0, 1.0)) * burning;
 	gl_FragColor = vec4((grey + glow) * covers, covers);
 }

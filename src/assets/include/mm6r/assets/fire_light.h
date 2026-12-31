@@ -61,7 +61,13 @@ inline constexpr float kFireFade = 0.25f;
 // kFireColour; and whether a ball of plasma of ours stands for its picture
 // (render::FireEffects::drawBalls), as large. A burst of a ball (`burstOf`
 // the ball's kind) is drawn as that ball swelling from its size to `grow`
-// times it as its life goes, cooling and breaking up (burstBall).
+// times it as its life goes, cooling and breaking up (burstBall). A ball
+// that is a burning rock (`rock`, Meteor Shower's) is drawn as a dark rock
+// glowing through its cracks, its fire torn back from where it flies `tail`
+// times its radius; `trailFire` the share of its smoke's life that puffs
+// still burn (a third for a fireball). A burst may open with a white flash
+// (`flash`, as the original's picture of a meteor's burst). A ball or a
+// burst is drawn `size` times as large as the original's picture.
 struct ObjectLight {
     std::uint16_t object = 0;
     float light = 0.0f;
@@ -69,6 +75,11 @@ struct ObjectLight {
     bool ball = false;
     std::optional<std::uint16_t> burstOf{};
     float grow = 1.0f;
+    bool rock = false;
+    float tail = 0.0f;
+    float trailFire = 1.0f / 3.0f;
+    bool flash = false;
+    float size = 1.0f;
 };
 
 // How large a burst of a ball of `radius` is, `age` of its life gone (0 to
