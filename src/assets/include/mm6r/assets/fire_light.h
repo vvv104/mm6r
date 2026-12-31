@@ -66,8 +66,12 @@ inline constexpr float kFireFade = 0.25f;
 // glowing through its cracks, its fire torn back from where it flies `tail`
 // times its radius; `trailFire` the share of its smoke's life that puffs
 // still burn (a third for a fireball). A burst may open with a white flash
-// (`flash`, as the original's picture of a meteor's burst). A ball or a
-// burst is drawn `size` times as large as the original's picture.
+// (`flash`, as the original's picture of a meteor's burst). A ball that is
+// not a rock but has a `tail` (Fire Bolt's) is a ragged lump of flame, its
+// tongues torn back as long. A burst that rises (`rise`, Fire Bolt's, as its
+// original's pictures) grows up from where it hit as a bush of flame
+// tongues and breaks into dying sparks, instead of swelling as a ball. A
+// ball or a burst is drawn `size` times as large as the original's picture.
 struct ObjectLight {
     std::uint16_t object = 0;
     float light = 0.0f;
@@ -80,6 +84,7 @@ struct ObjectLight {
     float trailFire = 1.0f / 3.0f;
     bool flash = false;
     float size = 1.0f;
+    bool rise = false;
 };
 
 // How large a burst of a ball of `radius` is, `age` of its life gone (0 to

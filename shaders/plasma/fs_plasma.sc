@@ -20,21 +20,36 @@ $input v_world
 // A burning rock (u_ballBurst.y, Meteor Shower's; the user's design) is a
 // dark rock glowing through its cracks, wrapped thinly in fire in front and
 // trailing a tongue of it back from where it flies (u_ballWay), streaming
-// away and cooling toward its end. Out: the light (premultiplied) and how
+// away and cooling toward its end. A lump of flame (Fire Bolt's, after its
+// original's pictures) is the same fire without the rock: a white hot
+// heart, ragged tongues torn back fast and flickering. A rising burst (Fire
+// Bolt's) grows up from where it hit as a bush of flame tongues, then dies
+// into sparks drifting up and out. Out: the light (premultiplied) and how
 // much it covers.
 
 #include <bgfx_shader.sh>
 
 uniform vec4 u_ballAt;    // xyz: the ball's middle, w: its radius (map units)
 uniform vec4 u_ballEye;   // xyz: the eye, w: seconds (this ball's own)
-uniform vec4 u_ballBurst; // x: a burst's age (0 to 1), below 0 one flying; y: a rock; z: a flash; w: the reach
-uniform vec4 u_ballWay;   // xyz: where a rock flies (a unit vector, or none), w: its tail, in radii
+uniform vec4 u_ballBurst; // x: a burst's age (0 to 1), below 0 one flying; y: the look; z: a flash; w: the reach
+uniform vec4 u_ballWay;   // xyz: where it flies (a unit vector, or none), w: its tail, in radii
+
+// The looks (render::FireEffects' BallLook).
+#define LOOK_ROCK 1.0
+#define LOOK_FLAME 2.0
+#define LOOK_RISE 3.0
 
 #define BALL_STEPS 24
 #define ROCK_STEPS 40
+#define RISE_STEPS 48
 // The rock's size within its fire, and the fire's width round it.
 #define ROCK_RADIUS 0.42
 #define ROCK_FIRE 0.85
+// How far below the middle a rising burst stands on where it hit
+// (render::FireEffects' kRiseLift).
+#define RISE_BASE 0.3
+// A lump of flame's boiling heart.
+#define FLAME_HEART 0.45
 
 #include "fire.sh"
 
@@ -77,12 +92,115 @@ vec3 rockColour(vec3 p, vec3 back)
 	return dark + fireColour(0.8) * glow * 2.4;
 }
 
+// A rising burst at `q` (its foot where it hit, up z), `age` of its life
+// gone: its density and heat. A white hot flare where it hit, a tongue
+// shooting up out of it and spreading into a bush of tongues widest high
+// up, torn by noise rising fast; gone by half its life, its sparks
+// (riseSparks) outliving it.
+vec2 riseFire(vec3 q, float age, float time)
+{
+	float tall = mix(0.35, 1.7, smoothstep(0.0, 0.3, age));
+	float z = q.z / tall;
+	float side = length(q.xy);
+	float n = fireFbm4(vec3(q.xy * 3.4, q.z * 2.2 - time * 7.0) + vec3(3.0, 1.0, 0.0));
+	float width = tall * (0.14 + 0.5 * pow(sin(3.14159 * clamp(z * 0.8, 0.0, 1.0)), 0.7));
+	float edge = width * (0.55 + 1.3 * (n - 0.4));
+	float density = smoothstep(edge, edge * 0.45, side) * smoothstep(1.0, 0.7, z + 0.35 * (n - 0.45)) *
+		smoothstep(-0.08, 0.04, q.z);
+	density *= 1.0 - smoothstep(0.3, 0.55, age);
+	float heat = 1.05 - 0.75 * clamp(z, 0.0, 1.0) - 0.4 * side / max(width, 0.01) + 1.2 * (n - 0.45) - 0.6 * age;
+	// The flare where it hit, gone within a fifth of its life.
+	float flare = (1.0 - smoothstep(0.0, 0.2, age)) * smoothstep(0.55, 0.1, length(q) + 0.3 * (n - 0.45));
+	if (flare > density)
+	{
+		density = flare * 2.0;
+		heat = 1.0;
+	}
+	return vec2(density, heat);
+}
+
+// The sparks of a rising burst, seen along the ray from `from` along `dir`
+// (its foot where it hit, up z): flung from there every way, slowing as
+// they go and falling, each from white through yellow and red to black as
+// its own life goes, a point of light and a little glow round it. Their
+// light (premultiplied) and how much they cover.
+#define SPARKS 40
+vec4 riseSparks(vec3 from, vec3 dir, float age)
+{
+	vec3 light = vec3(0.0, 0.0, 0.0);
+	float cover = 0.0;
+	for (int k = 0; k < SPARKS; ++k)
+	{
+		float f = float(k);
+		vec3 roll = vec3(fireLattice(vec3(f, 1.0, 3.0)), fireLattice(vec3(f, 5.0, 7.0)),
+			fireLattice(vec3(f, 11.0, 13.0)));
+		float start = 0.15 * roll.z;
+		float own = (age - start) / (1.0 - start);
+		if (own <= 0.0 || own >= 1.0)
+		{
+			continue;
+		}
+		// Every way: an even point on the sphere from two rolls.
+		float up = 2.0 * roll.x - 1.0;
+		float turn = 6.28318 * roll.y;
+		float level = sqrt(max(1.0 - up * up, 0.0));
+		vec3 way = vec3(level * cos(turn), level * sin(turn), up);
+		float speed = 1.0 + 0.9 * fireLattice(vec3(f, 17.0, 19.0));
+		float gone = 1.0 - (1.0 - own) * (1.0 - own);
+		vec3 at = way * speed * gone - vec3(0.0, 0.0, 0.7 * own * own);
+		float t = max(dot(at - from, dir), 0.0);
+		float d = length(from + dir * t - at);
+		float spot = smoothstep(0.045, 0.0, d);
+		float glow = 0.35 * exp(-d * 30.0);
+		float heat = 1.0 - own;
+		vec3 colour = fireColour(heat) * (0.4 + 2.6 * heat);
+		float seen = clamp(spot + glow, 0.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, own));
+		light += colour * seen * (1.0 - cover);
+		cover += seen * spot * (1.0 - cover);
+	}
+	return vec4(light, cover);
+}
+
+// The tongues of a lump of flame at `p` (its middle at 0, `back` the way it
+// leaves behind): each shoots out of the heart a way of its own, rather
+// back than ahead, and dies, new ones after it. Their density and heat.
+#define TONGUES 6
+vec2 flameTongues(vec3 p, vec3 back, float time)
+{
+	float density = 0.0;
+	float heat = 0.0;
+	for (int k = 0; k < TONGUES; ++k)
+	{
+		float cycle = time * 5.0 + float(k) / float(TONGUES);
+		float phase = fract(cycle);
+		vec3 id = vec3(floor(cycle), float(k), 3.0);
+		vec3 way = vec3(fireLattice(id), fireLattice(id + vec3(0.0, 17.0, 0.0)),
+			fireLattice(id + vec3(0.0, 0.0, 29.0))) * 2.0 - 1.0;
+		way = normalize(way + back * 0.9 + vec3(0.0, 0.0, 0.3));
+		float tongue = 0.4 + 0.7 * phase;
+		float fade = sin(3.14159 * phase);
+		float t = clamp(dot(p, way), 0.0, tongue);
+		float d = length(p - way * t);
+		float width = 0.2 * (1.0 - t / tongue) * fade + 0.015;
+		float one = smoothstep(width, width * 0.3, d) * fade;
+		if (one > density)
+		{
+			density = one;
+			heat = 1.0 - 0.8 * t / tongue;
+		}
+	}
+	return vec2(density, heat);
+}
+
 void main()
 {
 	vec3 eye = u_ballEye.xyz;
 	float time = u_ballEye.w;
 	float reach = u_ballBurst.w;
-	bool rock = u_ballBurst.y > 0.5;
+	float look = u_ballBurst.y;
+	bool rock = abs(look - LOOK_ROCK) < 0.5;
+	bool flame = abs(look - LOOK_FLAME) < 0.5;
+	bool rise = abs(look - LOOK_RISE) < 0.5;
 	vec3 dir = normalize(v_world - eye);
 	vec3 from = (eye - u_ballAt.xyz) / u_ballAt.w;
 	// Where the ray meets the sphere its edge may reach.
@@ -100,7 +218,7 @@ void main()
 	{
 		discard;
 	}
-	int steps = rock ? ROCK_STEPS : BALL_STEPS;
+	int steps = rise ? RISE_STEPS : (rock || flame) ? ROCK_STEPS : BALL_STEPS;
 	float stride = (far - near) / float(steps);
 	float age = u_ballBurst.x;
 	bool burst = age >= 0.0;
@@ -110,7 +228,7 @@ void main()
 	float tail = max(u_ballWay.w, 0.01);
 	vec3 light = vec3(0.0, 0.0, 0.0);
 	float through = 1.0;
-	for (int i = 0; i < ROCK_STEPS; ++i)
+	for (int i = 0; i < RISE_STEPS; ++i)
 	{
 		if (i >= steps)
 		{
@@ -120,11 +238,16 @@ void main()
 		float r = length(p);
 		float density = 0.0;
 		float heat = 0.0;
-		if (rock)
+		if (rise)
+		{
+			vec2 fire = riseFire(p + vec3(0.0, 0.0, RISE_BASE), age, time);
+			density = fire.x;
+			heat = fire.y;
+		}
+		else if (rock || flame)
 		{
 			// The rock, lumpy, hides what is behind it.
-			float lump = ROCK_RADIUS * (1.0 + 0.25 * (fireFbm2(p * 3.0 + vec3(1.0, 4.0, 8.0)) - 0.5));
-			if (r < lump)
+			if (rock && r < ROCK_RADIUS * (1.0 + 0.25 * (fireFbm2(p * 3.0 + vec3(1.0, 4.0, 8.0)) - 0.5)))
 			{
 				light += rockColour(p, back) * through;
 				through = 0.0;
@@ -137,12 +260,37 @@ void main()
 			float along = clamp(t / tail, 0.0, 1.0);
 			float width = t < 0.0 ? sqrt(max(ROCK_FIRE * ROCK_FIRE - t * t, 0.0))
 				: ROCK_FIRE * (1.0 - 0.8 * along);
-			float n = fireFbm4(p * 2.4 - back * time * 5.0 + vec3(0.0, 7.0, 3.0));
-			float edge = width * (0.7 + 0.9 * (n - 0.45));
+			// A lump of flame's tongues finer, faster and torn harder.
+			float n = flame ? fireFbm4(p * 3.4 - back * time * 8.0 + vec3(0.0, 7.0, 3.0))
+				: fireFbm4(p * 2.4 - back * time * 5.0 + vec3(0.0, 7.0, 3.0));
+			float edge = width * (flame ? 0.55 + 1.4 * (n - 0.45) : 0.7 + 0.9 * (n - 0.45));
 			density = smoothstep(edge, edge * 0.4, side) * smoothstep(1.0, 0.55, along);
-			// Thin in front, so that the rock shows through it.
-			density *= t < 0.0 ? 0.35 : mix(0.5, 1.0, smoothstep(0.0, 0.5, t));
 			heat = 1.0 - 0.85 * along - 0.5 * side / max(width, 0.01) + 1.2 * (n - 0.45);
+			if (rock)
+			{
+				// Thin in front, so that the rock shows through it.
+				density *= t < 0.0 ? 0.35 : mix(0.5, 1.0, smoothstep(0.0, 0.5, t));
+			}
+			else
+			{
+				// Its trail of fire thinner, behind a heart that boils as a
+				// fireball's, smaller, and tongues shooting out of it.
+				density *= 0.6;
+				float boil = (ballChurn(p * 2.2, time * 1.4) - 0.47) * 2.6;
+				float rim = FLAME_HEART * (1.0 + 0.35 * boil);
+				float heart = smoothstep(rim, rim - 0.15, r);
+				if (heart * 1.5 > density)
+				{
+					density = heart * 1.5;
+					heat = 0.9 - 0.6 * r / FLAME_HEART + 0.9 * boil + 0.25;
+				}
+				vec2 tongues = flameTongues(p, back, time);
+				if (tongues.x > density)
+				{
+					density = tongues.x;
+					heat = tongues.y;
+				}
+			}
 		}
 		else
 		{
@@ -184,6 +332,13 @@ void main()
 				break;
 			}
 		}
+	}
+	if (rise)
+	{
+		// The sparks over the flame, from where it hit.
+		vec4 sparks = riseSparks(from + vec3(0.0, 0.0, RISE_BASE), dir, age);
+		light = sparks.rgb + light * (1.0 - sparks.a);
+		through *= 1.0 - sparks.a;
 	}
 	gl_FragColor = vec4(light, 1.0 - through);
 }

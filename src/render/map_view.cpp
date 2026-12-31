@@ -1360,6 +1360,7 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
                         .rock = kind->rock,
                         .tail = kind->tail,
                         .flash = kind->flash,
+                        .rise = kind->rise,
                         .trailFire = kind->trailFire};
         if (kind->burstOf) {
             ball.burst = 1.0f - std::clamp(objects[i].burstLeft.value_or(1.0f), 0.0f, 1.0f);

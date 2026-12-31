@@ -5786,6 +5786,24 @@ TEST_CASE("World: a shot's band is the low byte of the distance to its target, a
     CHECK(w.world.missiles().back().shot->strike.attack == 7);
 }
 
+TEST_CASE("World aims a shot with no target from where it starts at what the eye looks at, not beside it") {
+    WanderingWorld w({2000, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    // Below the top of the monster (150 tall), so that the look meets it.
+    const Vec3 eye(0.0f, 0.0f, 100.0f);
+    // At the monster ahead: from a quarter of the party's height up to the
+    // eye's height where the look meets it (its near side, 30 short of 2000).
+    const Vec3 at = w.world.aimAhead(eye, Vec3(1.0f, 0.0f, 0.0f), 0.25f, kMovement);
+    CHECK(glm::length(at) == doctest::Approx(1.0f));
+    const float rise = 100.0f - (0.25f * kMovement.height);
+    CHECK(at.z / at.x == doctest::Approx(rise / 1970.0f).epsilon(0.01));
+    // At nothing: far along the look, near enough level.
+    const Vec3 far = w.world.aimAhead(eye, Vec3(0.0f, 1.0f, 0.0f), 0.25f, kMovement);
+    CHECK(far.y == doctest::Approx(1.0f));
+    CHECK(far.z > 0.0f);
+    CHECK(far.z < 0.001f);
+}
+
 TEST_CASE("World lets the party cast a missile that strikes a monster as a spell's does, as the exe") {
     const auto& rules = mm6Ruleset();
     WanderingWorld w({2000, 0, 0}, 0);

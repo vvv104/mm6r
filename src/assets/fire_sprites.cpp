@@ -743,8 +743,8 @@ core::Result<std::vector<ObjectLight>> parseObjectLights(std::string_view text, 
             light.rock = entry.at("rock").get<bool>();
         }
         if (entry.contains("tail")) {
-            if (!light.rock || !entry.at("tail").is_number() || entry.at("tail").get<float>() < 0.0f) {
-                return core::makeError("0 or more, with rock", where("tail"));
+            if (!light.ball || !entry.at("tail").is_number() || entry.at("tail").get<float>() < 0.0f) {
+                return core::makeError("0 or more, with ball", where("tail"));
             }
             light.tail = entry.at("tail").get<float>();
         }
@@ -760,6 +760,12 @@ core::Result<std::vector<ObjectLight>> parseObjectLights(std::string_view text, 
                 return core::makeError("true or false, with burstOf", where("flash"));
             }
             light.flash = entry.at("flash").get<bool>();
+        }
+        if (entry.contains("rise")) {
+            if (!light.burstOf || !entry.at("rise").is_boolean()) {
+                return core::makeError("true or false, with burstOf", where("rise"));
+            }
+            light.rise = entry.at("rise").get<bool>();
         }
         if (entry.contains("size")) {
             if ((!light.ball && !light.burstOf) || !entry.at("size").is_number() ||

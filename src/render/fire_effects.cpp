@@ -53,6 +53,13 @@ constexpr float kFreeTallest = 1.35f;
 // for its torn edge).
 constexpr float kBallReach = 1.3f;
 constexpr float kRockReach = 1.1f;
+// A burst rising as a bush of flame: drawn about a middle lifted this much
+// of its size over where it hit (the shader's RISE_BASE), its flames up to
+// a little over its size above that middle, its sparks flung as far.
+constexpr float kRiseLift = 0.3f;
+constexpr float kRiseReach = 2.6f;
+// What the shader draws (u_ballBurst.y).
+enum class BallLook : std::uint8_t { Ball, Rock, Flame, Rise };
 // Its own seconds kept small, for the precision of the noise: within a while
 // after which every drift of the noise has gone whole rounds of its 289
 // cells, so that nothing jumps.
@@ -244,12 +251,28 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
             continue;
         }
         const float size = ball.radius * ball.swell;
-        // A rock flying: its fire round it and its tail; the sphere about
-        // its middle holds both.
-        const bool rock = ball.rock && ball.burst < 0.0f;
-        const float reach = rock ? kRockReach + ball.tail : kBallReach;
+        // A rock or a lump of flame flying: its fire round it and its tail;
+        // the sphere about its middle holds both. A rising burst: its bush
+        // of flame over where it hit.
+        const bool flying = ball.burst < 0.0f;
+        BallLook look = BallLook::Ball;
+        if (flying && ball.rock) {
+            look = BallLook::Rock;
+        } else if (flying && ball.tail > 0.0f) {
+            look = BallLook::Flame;
+        } else if (!flying && ball.rise) {
+            look = BallLook::Rise;
+        }
+        float reach = kBallReach;
+        Vec3 middle = ball.middle;
+        if (look == BallLook::Rock || look == BallLook::Flame) {
+            reach = kRockReach + ball.tail;
+        } else if (look == BallLook::Rise) {
+            reach = kRiseReach;
+            middle.z += size * kRiseLift;
+        }
         const float radius = size * reach;
-        const Vec3 toEye = camera.position - ball.middle;
+        const Vec3 toEye = camera.position - middle;
         const float distance = glm::length(toEye);
         const bool inside = distance <= radius * 1.05f;
         // A ball flying is not drawn with the eye in it; a burst is, over the
@@ -262,7 +285,7 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
         // with the eye in it, just before the eye, wider than the view.
         const float ahead = camera.nearPlane * 2.0f;
         const Vec3 front =
-            inside ? camera.position + (forward * ahead) : ball.middle + (toEye * (radius / distance));
+            inside ? camera.position + (forward * ahead) : middle + (toEye * (radius / distance));
         const float half = inside ? ahead * std::tan(camera.fieldOfView / 2.0f) * 4.0f : radius;
         bgfx::TransientVertexBuffer vertices{};
         bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
@@ -276,9 +299,10 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
         v[2] = corner(1.0f, 1.0f);
         v[3] = corner(-1.0f, 1.0f);
         const auto own = static_cast<float>(std::fmod(seconds + static_cast<double>(ball.seed), kRound));
-        const std::array<float, 4> at{ball.middle.x, ball.middle.y, ball.middle.z, size};
+        const std::array<float, 4> at{middle.x, middle.y, middle.z, size};
         const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
-        const std::array<float, 4> burst{ball.burst, rock ? 1.0f : 0.0f, ball.flash ? 1.0f : 0.0f, reach};
+        const std::array<float, 4> burst{ball.burst, static_cast<float>(look), ball.flash ? 1.0f : 0.0f,
+                                         reach};
         const std::array<float, 4> way{ball.way.x, ball.way.y, ball.way.z, ball.tail};
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);

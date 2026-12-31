@@ -5423,9 +5423,10 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
         if (const auto* weapon = shooter.equipped(rules::EquipmentSlot::MainHand)) {
             strike.item = weapon->number;
         }
-        (void)m_world.castMissile(m_combat.blaster.object, shotAt, m_camera.forward(),
-                                  m_combat.blaster.height, std::move(strike), m_combat, m_characterRules,
-                                  m_movement);
+        (void)m_world.castMissile(
+            m_combat.blaster.object, shotAt,
+            m_world.aimAhead(m_camera.position, m_camera.forward(), m_combat.blaster.height, m_movement),
+            m_combat.blaster.height, std::move(strike), m_combat, m_characterRules, m_movement);
         playSound(rules::swingSound(m_soundRules, rules::mainHandSkill(m_maps->items(), shooter)));
         shooter.recovery =
             rules::meleeRecovery(m_characterRules, m_combat, m_maps->items(), shooter, effects);
@@ -5470,7 +5471,8 @@ void InGame::attackMonster(std::optional<std::size_t> index, std::string_view na
         // The bow alone, not a wand or a blaster (found in the exe at 0x42a0fa).
         react(selected, rules::reactionNamed(m_portraits, "shoot"));
         m_world.shoot(
-            shotAt, m_camera.forward(), rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
+            shotAt, m_world.aimAhead(m_camera.position, m_camera.forward(), m_combat.arrowHeight, m_movement),
+            rules::arrowsOf(m_characterRules, m_combat, striker), effects.shoot,
             [this, selected](const rules::Random& random, int kind) {
                 const auto& shooter = m_world.roster().characters.at(selected);
                 return rules::arrowDamage(m_combat, m_maps->items(), shooter, random, kind);
@@ -6069,12 +6071,14 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         (void)m_world.castMissile(object, std::nullopt, up, height, std::move(strike), m_combat,
                                   m_characterRules, m_movement);
     } else if (const int count = rules::fanCount(m_casting, spell, power.mastery); count > 1) {
-        (void)m_world.castFan(
-            object, target, ahead, height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
-            m_casting.fans.at(spell).targetPitch, std::move(strike), m_combat, m_characterRules, m_movement);
+        (void)m_world.castFan(object, target, m_world.aimAhead(m_camera.position, ahead, height, m_movement),
+                              height, count, m_casting.fanArc * std::numbers::pi_v<float> / 180.0f,
+                              m_casting.fans.at(spell).targetPitch, std::move(strike), m_combat,
+                              m_characterRules, m_movement);
     } else {
-        (void)m_world.castMissile(object, target, ahead, height, std::move(strike), m_combat,
-                                  m_characterRules, m_movement);
+        (void)m_world.castMissile(object, target,
+                                  m_world.aimAhead(m_camera.position, ahead, height, m_movement), height,
+                                  std::move(strike), m_combat, m_characterRules, m_movement);
     }
     if (spends) {
         spendCast(caster, cost, given);

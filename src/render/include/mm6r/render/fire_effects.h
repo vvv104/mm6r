@@ -74,12 +74,14 @@ struct PlasmaBall {
     // life gone (0 to 1); below 0, a ball flying.
     float swell = 1.0f;
     float burst = -1.0f;
-    // A burning rock (assets::ObjectLight::rock): where it flies (a unit
-    // vector; none, its fire torn upward) and how long its tail, in radii.
+    // A burning rock (assets::ObjectLight::rock), or a lump of flame with a
+    // tail: where it flies (a unit vector; none, its fire torn upward) and
+    // how long its tail, in radii.
     bool rock = false;
     Vec3 way{0.0f};
     float tail = 0.0f;
     bool flash = false;            // a burst opening with a white flash
+    bool rise = false;             // a burst rising as a bush of flame, into sparks
     float trailFire = 1.0f / 3.0f; // the share of its smoke's life that burns
 };
 

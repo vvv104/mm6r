@@ -954,6 +954,12 @@ public:
         Strike strike;
     };
     [[nodiscard]] std::vector<PartyBurst> takePartyBursts();
+    // The way a shot with no target goes (the user's wish): from where it
+    // starts, `height` × the party's height up, to what the eye at `eye`
+    // sees along `forward` (the middle of the view, its cross), or far along
+    // it where it sees nothing; so that it flies into the cross, not below
+    // it. A unit vector.
+    [[nodiscard]] Vec3 aimAhead(Vec3 eye, Vec3 forward, float height, const rules::Movement& movement) const;
     // The selected character's spell launches `object` (dobjlist.bin; read
     // from the exe): from `height` × the party's height up, at the monster
     // at `target` (the point `combat.aimHeight` up it) or along `ahead`

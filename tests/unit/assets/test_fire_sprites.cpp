@@ -562,13 +562,13 @@ TEST_CASE("parseObjectLights reads a burning rock: its tail, its trail's fire an
     CHECK_FALSE(plain.value()[0].rock);
     CHECK(plain.value()[0].tail == 0.0f);
     CHECK(plain.value()[0].trailFire == doctest::Approx(1.0f / 3.0f));
-    // A rock only as a ball, a tail only with a rock, the trail's fire within
+    // A rock only as a ball, a tail only with a ball, the trail's fire within
     // 0 to 1, a flash only with burstOf.
     CHECK_FALSE(
         mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "rock": true}]})", "f")
             .ok());
     CHECK_FALSE(mm6r::assets::parseObjectLights(
-                    R"({"objects": [{"object": 1, "light": 9, "ball": true, "tail": 2}]})", "f")
+                    R"({"objects": [{"object": 1, "light": 9, "burstOf": 2, "tail": 2}]})", "f")
                     .ok());
     CHECK_FALSE(mm6r::assets::parseObjectLights(
                     R"({"objects": [{"object": 1, "light": 9, "ball": true, "trailFire": 1.5}]})", "f")
@@ -595,6 +595,26 @@ TEST_CASE("parseObjectLights reads a ball's or a burst's size against the origin
                     .ok());
     CHECK_FALSE(
         mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "size": 2}]})", "f").ok());
+}
+
+TEST_CASE("parseObjectLights reads a flame torn back without a rock and a burst rising as a bush of flame") {
+    const auto lights = mm6r::assets::parseObjectLights(
+        R"({"objects": [{"object": 1030, "light": 680, "ball": true, "tail": 1},
+                        {"object": 1031, "light": 450, "burstOf": 1030, "grow": 2, "rise": true}]})",
+        "fires.json");
+    REQUIRE(lights.ok());
+    REQUIRE(lights.value().size() == 2);
+    CHECK_FALSE(lights.value()[0].rock);
+    CHECK(lights.value()[0].tail == 1.0f);
+    CHECK_FALSE(lights.value()[0].rise);
+    CHECK(lights.value()[1].rise);
+    // Rising only for a burst.
+    CHECK_FALSE(mm6r::assets::parseObjectLights(
+                    R"({"objects": [{"object": 1, "light": 9, "ball": true, "rise": true}]})", "f")
+                    .ok());
+    CHECK_FALSE(mm6r::assets::parseObjectLights(
+                    R"({"objects": [{"object": 1, "light": 9, "burstOf": 2, "rise": 1}]})", "f")
+                    .ok());
 }
 
 TEST_CASE("underPot keeps the pot, takes the flame out by its place, the logs steady") {

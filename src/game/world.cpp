@@ -2595,6 +2595,19 @@ void World::shoot(std::optional<std::size_t> target, Vec3 ahead, int arrows, int
     ++m_missileChanges;
 }
 
+Vec3 World::aimAhead(Vec3 eye, Vec3 forward, float height, const rules::Movement& movement) const {
+    constexpr float kFar = 1.0e6f;
+    const float length = glm::length(forward);
+    if (length <= 0.0f) {
+        return forward;
+    }
+    forward /= length;
+    const float seen = std::min(targetAlong(eye, forward, kFar, 0.0f, /*overTheDead=*/true).distance, kFar);
+    const Vec3 from = m_body.placement.position + Vec3(0.0f, 0.0f, height * movement.height);
+    const Vec3 way = eye + (forward * seen) - from;
+    return glm::length(way) > 0.0f ? glm::normalize(way) : forward;
+}
+
 bool World::castMissile(std::uint16_t object, std::optional<std::size_t> target, Vec3 ahead, float height,
                         Strike strike, const rules::CombatRules& combat,
                         const rules::CharacterRules& characters, const rules::Movement& movement) {
