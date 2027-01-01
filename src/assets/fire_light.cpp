@@ -84,6 +84,16 @@ std::vector<FireLight> nearestFireLights(std::span<const FireLight> lights, cons
     return out;
 }
 
+bool burnsAsPlasma(std::span<const ObjectLight> lights, std::uint16_t object) {
+    if (object == 0) {
+        return false;
+    }
+    return std::ranges::any_of(lights, [object](const ObjectLight& kind) {
+        const bool ours = kind.object == object || kind.object == object + 1;
+        return ours && (kind.ball || kind.burstOf || kind.engulf);
+    });
+}
+
 float burstRadius(float radius, float grow, float age) {
     // Eased out: the swelling slows as the cube of the life left.
     const float t = std::clamp(age, 0.0f, 1.0f);
@@ -93,6 +103,19 @@ float burstRadius(float radius, float grow, float age) {
 
 FireLight objectFireLight(const ObjectLight& kind, Vec3 position, std::optional<float> left, float flicker) {
     const float life = std::clamp(left.value_or(1.0f), 0.0f, 1.0f);
+    if (kind.engulf) {
+        // As its fire (shaders/plasma): growing as it climbs within its
+        // first sixth, whole, then dying down from half its life.
+        const auto smooth = [](float from, float to, float x) {
+            const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+            return t * t * (3.0f - (2.0f * t));
+        };
+        const float age = 1.0f - life;
+        return {.position = position,
+                .radius = kind.light,
+                .colour = kFireColour * (kind.strength * smooth(0.0f, 0.17f, age) *
+                                         (1.0f - smooth(0.5f, 1.0f, age)) * flicker)};
+    }
     const float reach = left ? 0.5f + (0.5f * life) : 1.0f;
     return {.position = position,
             .radius = kind.light * reach,

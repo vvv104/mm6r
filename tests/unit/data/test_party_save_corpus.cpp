@@ -97,8 +97,9 @@ TEST_CASE("saves: every party.bin of the original's saves is written as it was" 
         std::vector<std::size_t> differ;
         for (std::size_t i = 0; i < original.size(); ++i) {
             // The place last drawn (0x3C to 0x4F) and the height a fall
-            // is counted from (0x74 to 0x77) become where the party stands.
-            const bool place = (i >= 0x3C && i < 0x50) || (i >= 0x74 && i < 0x78);
+            // is counted from (0x74 to 0x77) become where the party stands,
+            // its speed up or down (0x5C to 0x5F) none.
+            const bool place = (i >= 0x3C && i < 0x50) || (i >= 0x5C && i < 0x60) || (i >= 0x74 && i < 0x78);
             if (!place && written.value()[i] != original[i]) {
                 differ.push_back(i);
             }

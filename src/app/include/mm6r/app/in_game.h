@@ -1105,6 +1105,26 @@ private:
     std::optional<std::size_t> m_hitMarkGroup;                      // dsft.bin's first frame
     std::map<std::string, std::size_t, std::less<>> m_elementMarks; // the group of each element's
     std::vector<HitMark> m_hitMarks;
+    // The fires that engulf the monsters an area strike burst on
+    // (assets::ObjectLight::engulf, Inferno's; the user's design): seen for
+    // their life on the monster, going with it; where it is gone, where it
+    // was last.
+    struct Engulf {
+        std::uint16_t kind = 0;
+        std::size_t monster = 0;
+        double born = 0.0; // map seconds
+        float life = 0.0f;
+        Vec3 at{0.0f};     // its middle, half the monster's height up
+        Vec2 around{0.0f}; // the monster's radius and height
+    };
+    std::vector<Engulf> m_engulfs;
+    // Takes the area bursts of the world that engulf, moves each fire with
+    // its monster and lets those gone out go; true while any burns.
+    bool stepEngulfs();
+    // Whether a spell drawn as fire of ours (assets::burnsAsPlasma) may be
+    // cast soon: the one selected in the book, anyone's quick or attack
+    // spell, a wand's in anyone's hand.
+    [[nodiscard]] bool fireReady() const;
     void markHit(std::size_t monster, const game::World::Blow& blow);
     void showHitMarks(float seconds);
     // The character at `index` heals by what its weapon drained of `blow`.
@@ -1447,7 +1467,8 @@ private:
     // The monsters standing seen in the view no deeper than `reach`, the
     // least deep first (World::monstersSeen).
     [[nodiscard]] std::vector<std::size_t> seenMonsters(float reach, bool hostileOnly = false,
-                                                        bool firstOnly = false, bool dead = false) const;
+                                                        bool firstOnly = false, bool dead = false,
+                                                        bool throughMonsters = false) const;
     // What the party sees for its aim and its spells: the camera's view as
     // wide as `combat.sightAspect`, or the screen where it is narrower, the
     // monsters where they are drawn (`monsters`, of drawn()).

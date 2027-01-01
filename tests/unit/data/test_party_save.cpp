@@ -287,6 +287,7 @@ TEST_CASE("writePartySave keeps what it does not know and writes what changed") 
     put<std::int32_t>(base, character(0) + 0x128, 7); // the Essence of Might drunk
     base[0x5000] = std::byte{0x5A};                   // in a character, not read
     base[0xF000] = std::byte{0xA5};                   // behind them, not read
+    put<std::int32_t>(base, 0x5C, -50);               // falling, as a new game begins
     auto parsed = parsePartySave(base, "party.bin");
     REQUIRE(parsed.ok());
     auto& party = parsed.value();
@@ -311,6 +312,10 @@ TEST_CASE("writePartySave keeps what it does not know and writes what changed") 
     // Where the party stands, and where the original saves it from.
     CHECK(bytes[0x28] == std::byte{100});
     CHECK(bytes[0x3C] == std::byte{100});
+    // Standing: no speed up or down, or the original, loading it, shakes the
+    // view till a jump (found in the exe: 0x908ccc, read at 0x463a23).
+    CHECK(bytes[0x5C] == std::byte{0});
+    CHECK(bytes[0x5F] == std::byte{0});
     CHECK(bytes[0xFC] == std::byte{0xFF});
 
     const auto again = parsePartySave(bytes, "party.bin");

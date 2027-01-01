@@ -767,6 +767,20 @@ core::Result<std::vector<ObjectLight>> parseObjectLights(std::string_view text, 
             }
             light.rise = entry.at("rise").get<bool>();
         }
+        if (entry.contains("engulf")) {
+            if (light.ball || light.burstOf || !entry.at("engulf").is_boolean()) {
+                return core::makeError("true or false, not with ball or burstOf", where("engulf"));
+            }
+            light.engulf = entry.at("engulf").get<bool>();
+        }
+        if (entry.contains("life")) {
+            if (!light.engulf || !entry.at("life").is_number() || entry.at("life").get<float>() <= 0.0f) {
+                return core::makeError("seconds over 0, with engulf", where("life"));
+            }
+            light.life = entry.at("life").get<float>();
+        } else if (light.engulf) {
+            return core::makeError("seconds over 0, with engulf", where("life"));
+        }
         if (entry.contains("size")) {
             if ((!light.ball && !light.burstOf) || !entry.at("size").is_number() ||
                 entry.at("size").get<float>() <= 0.0f) {

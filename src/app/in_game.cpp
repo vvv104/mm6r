@@ -3181,6 +3181,27 @@ void InGame::stepInspect(float seconds) {
     m_inspectedCard =
         ui::itemCard(item, *kind, itemName(item), gold ? item.special : itemValue(item),
                      {.global = &text, .standard = &bonuses.standard, .special = &bonuses.special});
+    // Who may use it (the user's design): green now, yellow once the skill
+    // is learnt, else "nobody" red; the colours of the character card's.
+    if (const auto uses = rules::itemUses(*kind, characters, m_characterRules, m_shops.guilds)) {
+        constexpr u32 kNow = 0x00FF00FF;
+        constexpr u32 kOnceLearnt = 0xFFFF64FF;
+        constexpr u32 kNobody = 0xFF0000FF;
+        const auto& strings = m_characterWindow->strings();
+        std::string names;
+        for (std::size_t i = 0; i < uses->size() && i < characters.size(); ++i) {
+            if ((*uses)[i] == rules::UserOfItem::Never) {
+                continue;
+            }
+            names +=
+                (names.empty() ? "" : ", ") +
+                ui::coloured(characters[i].name, (*uses)[i] == rules::UserOfItem::Now ? kNow : kOnceLearnt);
+        }
+        if (names.empty()) {
+            names = ui::coloured(strings.get("item.nobody"), kNobody);
+        }
+        m_inspectedCard->usedBy = ui::filledPattern(strings.get("item.usedBy"), {names});
+    }
 }
 
 bool InGame::handleCreation(const platform::Event& event) {
@@ -5214,6 +5235,8 @@ core::Result<void> InGame::adoptView(std::unique_ptr<render::MapView> view) {
     poseMonsters();
     m_mapSeconds = 0.0;
     m_hitMarks.clear();
+    m_engulfs.clear();
+    (void)m_world.takeAreaBursts();
     m_shownLoads = m_world.mapLoads();
     m_shownFaces = m_world.faceChanges();
     m_message.clear();
@@ -5237,7 +5260,16 @@ void InGame::showGround() {
     // What monsters and the party shoot and cast, flying or bursting: a
     // flying one faces where it flies, its picture of eight chosen by that
     // against the eye as the exe does (FUN_00433e40).
+    const auto lights = m_catalog->objectLights();
+    const auto engulfs = [&](std::uint16_t kind) {
+        const auto found = std::ranges::find(lights, kind, &assets::ObjectLight::object);
+        return found != lights.end() && found->engulf;
+    };
     for (const auto& missile : m_world.missiles()) {
+        // A burst that engulfs its monster is drawn as its fire (stepEngulfs).
+        if (missile.on && engulfs(missile.kind)) {
+            continue;
+        }
         const auto sector =
             indoor != nullptr ? render::findSector(indoor->geometry, missile.position).value_or(0) : 0;
         const float yaw = missile.velocity.x != 0.0f || missile.velocity.y != 0.0f
@@ -5256,6 +5288,16 @@ void InGame::showGround() {
                            .yaw = yaw,
                            .burstLeft = left,
                            .velocity = missile.velocity});
+    }
+    for (const auto& fire : m_engulfs) {
+        const auto sector = indoor != nullptr ? render::findSector(indoor->geometry, fire.at).value_or(0) : 0;
+        const float age = static_cast<float>((m_mapSeconds - fire.born) / static_cast<double>(fire.life));
+        objects.push_back({.position = fire.at,
+                           .kind = fire.kind,
+                           .sector = sector,
+                           .burstLeft = std::clamp(1.0f - age, 0.0f, 1.0f),
+                           .around = fire.around,
+                           .seed = static_cast<float>(std::fmod(fire.born * 7.13, 97.0))});
     }
     m_view->setObjects(objects);
     m_shownGround = m_world.groundChanges();
@@ -5510,10 +5552,10 @@ std::optional<std::size_t> InGame::spellTarget() {
     return seen.empty() ? std::nullopt : std::optional(seen.front());
 }
 
-std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, bool firstOnly,
-                                              bool dead) const {
+std::vector<std::size_t> InGame::seenMonsters(float reach, bool hostileOnly, bool firstOnly, bool dead,
+                                              bool throughMonsters) const {
     return m_world.monstersSeen(sightView(drawn(assets::SpritePlacement::Kind::Monster)), reach, hostileOnly,
-                                firstOnly, dead);
+                                firstOnly, dead, throughMonsters);
 }
 
 game::World::TriggerView InGame::sightView(const std::map<std::size_t, game::World::Extent>& monsters) const {
@@ -6040,12 +6082,42 @@ bool InGame::castSpell(int spell, std::optional<std::size_t> target) {
         m_darkness = Darkness{.spell = spell, .seconds = 0.0f, .struck = false, .strike = std::move(strike)};
     } else if (const auto area = m_casting.areas.find(spell); area != m_casting.areas.end()) {
         const int radius = rules::areaRadius(m_casting, spell, power.mastery);
-        const auto monsters = area->second.seen > 0 ? seenMonsters(static_cast<float>(area->second.seen))
-                                                    : m_world.monstersWithin(static_cast<float>(radius));
+        // All in sight: a monster behind another too, walls alone hiding
+        // one (the user's choice, deviation S27).
+        const auto monsters = area->second.seen > 0
+                                  ? seenMonsters(static_cast<float>(area->second.seen), false, false, false,
+                                                 /*throughMonsters=*/true)
+                                  : m_world.monstersWithin(static_cast<float>(radius));
         // Moon Ray's burst stands at 0.8 of their height (read from the exe).
         const bool drains = m_casting.drains.contains(spell);
+        [[maybe_unused]] const std::size_t blowsBefore = m_world.shotBlows().size();
         (void)m_world.strikeArea(monsters, drains ? std::uint16_t{0} : static_cast<std::uint16_t>(object + 1),
                                  strike, m_combat, m_characterRules);
+#if defined(MM6R_DEVELOPER_OPTIONS)
+        // For checks (the user saw its fire on some monsters alike and not
+        // on others): whom it struck, how, and who within its reach it left.
+        {
+            const auto log = core::logger("app");
+            const auto here = m_world.monsters();
+            const float reach =
+                area->second.seen > 0 ? static_cast<float>(area->second.seen) : static_cast<float>(radius);
+            log->info("area strike: spell {}, {} struck", spell, monsters.size());
+            const auto blows = m_world.shotBlows();
+            for (std::size_t b = blowsBefore; b < blows.size(); ++b) {
+                const auto& [shooter, index, blow] = blows[b];
+                const int kind = index < here.size() ? here[index].kind : 0;
+                log->info("  monster {} (kind {}): rolled {}, hit {}, damage {}, killed {}, hit points {}",
+                          index, kind, blow.rolled, blow.hit, blow.damage, blow.killed,
+                          index < here.size() ? here[index].hitPoints : 0);
+            }
+            for (const auto index : m_world.monstersWithin(reach)) {
+                if (std::ranges::find(monsters, index) == monsters.end()) {
+                    const int kind = index < here.size() ? here[index].kind : 0;
+                    log->info("  monster {} (kind {}): within reach, not struck (not seen)", index, kind);
+                }
+            }
+        }
+#endif
         if (drains) {
             m_world.burstOn(monsters, static_cast<std::uint16_t>(object + 1));
             for (auto& character : characters) {
@@ -7974,6 +8046,67 @@ void InGame::markHit(std::size_t monster, const game::World::Blow& blow) {
                                   .seconds = 0.0f});
         }
     }
+}
+
+bool InGame::fireReady() const {
+    const auto lights = m_catalog->objectLights();
+    const auto burns = [&](int spell) {
+        return spell > 0 &&
+               assets::burnsAsPlasma(lights, rules::spellObject(m_casting, m_shops.guilds, spell));
+    };
+    if (m_bookSpell && burns(*m_bookSpell)) {
+        return true;
+    }
+    if (std::ranges::any_of(m_world.roster().characters, [&](const rules::Character& character) {
+            const auto wand = rules::wandCast(m_casting, m_maps->items(), character);
+            return burns(character.quickSpell) || burns(character.attackSpell) ||
+                   (wand && burns(wand->spell));
+        })) {
+        return true;
+    }
+    // Or a monster of the map casts one (goblin shamans' Fire Bolt: its first
+    // stood the view still).
+    for (std::size_t monster = 0; monster < m_world.monsters().size(); ++monster) {
+        if (const auto* kind = m_world.monsterKind(monster);
+            kind != nullptr && burns(game::monsterSpell(*kind, m_monsterActs.missiles))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool InGame::stepEngulfs() {
+    const auto lights = m_catalog->objectLights();
+    const auto monsters = m_world.monsters();
+    const auto place = [&](Engulf& fire) {
+        if (fire.monster < monsters.size() && !m_world.goneMonsters().contains(fire.monster)) {
+            const auto& monster = monsters[fire.monster];
+            fire.around = Vec2(static_cast<float>(monster.radius), static_cast<float>(monster.height));
+            fire.at = Vec3(static_cast<float>(monster.position[0]), static_cast<float>(monster.position[1]),
+                           static_cast<float>(monster.position[2]) + (fire.around.y / 2.0f));
+        }
+    };
+    for (const auto& burst : m_world.takeAreaBursts()) {
+        const auto kind = std::ranges::find(lights, burst.object, &assets::ObjectLight::object);
+        if (kind == lights.end() || !kind->engulf) {
+            continue;
+        }
+        Engulf fire{.kind = burst.object, .monster = burst.monster, .born = m_mapSeconds, .life = kind->life};
+        place(fire);
+        m_engulfs.push_back(fire);
+#if defined(MM6R_DEVELOPER_OPTIONS)
+        core::logger("app")->info("  engulfing fire on monster {} at ({:.0f}, {:.0f}, {:.0f}), {} burning",
+                                  fire.monster, fire.at.x, fire.at.y, fire.at.z, m_engulfs.size());
+#endif
+    }
+    if (m_engulfs.empty()) {
+        return false;
+    }
+    std::erase_if(m_engulfs, [this](const Engulf& fire) {
+        return m_mapSeconds - fire.born >= static_cast<double>(fire.life);
+    });
+    std::ranges::for_each(m_engulfs, place);
+    return true; // the last gone out shown gone, too
 }
 
 void InGame::showHitMarks(float seconds) {
@@ -10878,9 +11011,13 @@ core::Result<void> InGame::update(float seconds) {
         // A fall from high enough hurts everyone: a part of their full HP
         // for each 256 units, a harm no resistance takes (read from the exe).
         // Feather Fall on the party: no fall hurts (read from the exe).
+        // Indoors only a fall as high as the exe's frames let hurt (about
+        // 3500: deviations.md W7).
         const auto featherFall = buffRules.slot("featherFall", true);
         const bool feathered = featherFall && m_world.roster().buffs.at(*featherFall).active();
-        if (const float fell = stepped.value().fell; fell > m_movement.fallHeight && !feathered) {
+        const float hurtsFrom =
+            m_world.indoor() != nullptr ? rules::fallHeightIndoors(m_movement) : m_movement.fallHeight;
+        if (const float fell = stepped.value().fell; fell > hurtsFrom && !feathered) {
             for (std::size_t n = 0; n < characters.size(); ++n) {
                 auto& character = characters.at(n);
                 const auto effects = rules::collectEffects(m_characterRules, m_maps->items(), character,
@@ -11180,7 +11317,13 @@ core::Result<void> InGame::update(float seconds) {
         m_shownDecorations = m_world.decorationChanges();
     }
     mark("changes");
-    if (m_world.groundChanges() != m_shownGround || m_world.missileChanges() != m_shownMissiles) {
+    const bool burning = stepEngulfs();
+    // The driver makes the fire's pipelines before its first cast, not at it
+    // (the user saw that cast stand still for a second): once a view.
+    if (!m_view->firesWarm() && fireReady()) {
+        m_view->warmFires();
+    }
+    if (burning || m_world.groundChanges() != m_shownGround || m_world.missileChanges() != m_shownMissiles) {
         showGround();
     }
     showHitMarks(seconds);

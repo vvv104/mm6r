@@ -156,6 +156,11 @@ private:
     static float write(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at, float width,
                        float scale, u32 ink);
     [[nodiscard]] static float height(const Font& font, std::string_view text, float width);
+    // As write and height, `text` with the marks of its colours
+    // (coloured_text.h), the rest in `ink`.
+    static float writeColoured(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at,
+                               float width, float scale, u32 ink);
+    [[nodiscard]] static float colouredHeight(const Font& font, std::string_view text, float width);
     // The icon `name` at `at` (the original's pixels), its own size, cut to
     // `width` from its left if given.
     void drawIcon(render::Canvas& canvas, const std::string& name, Vec2 at, float scale,

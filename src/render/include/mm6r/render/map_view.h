@@ -90,6 +90,11 @@ public:
     // The objects lying on the map (the items on the ground) from now on,
     // drawn with its decorations and monsters.
     void setObjects(std::span<const assets::ObjectSprite> objects);
+
+    // A fire spell may soon be cast: the next frame makes the pipelines of
+    // its balls and smoke (FireEffects::warm), once for this view.
+    void warmFires() { m_warmFires = !m_firesWarm; }
+    [[nodiscard]] bool firesWarm() const noexcept { return m_firesWarm; }
     // The monsters of the map's state now: those that came since the map was
     // loaded (an ambush) are drawn with the others.
     void addMonsters(std::span<const data::DlvMonster> monsters);
@@ -262,6 +267,9 @@ private:
     // Of those, the balls of plasma standing for their pictures, and each
     // kind's radius, from its picture (half its width as drawn).
     std::vector<PlasmaBall> m_balls;
+    // warmFires asked, and done.
+    bool m_warmFires = false;
+    bool m_firesWarm = false;
     // The balls' trails: the smoke behind them and the water stirred under
     // them (assets::leaveTrail).
     std::vector<assets::TrailMark> m_smoke;

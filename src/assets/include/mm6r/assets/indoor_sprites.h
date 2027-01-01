@@ -94,6 +94,10 @@ struct ObjectSprite {
     // A burst's life left, 1 at its start to 0; none for one not bursting.
     std::optional<float> burstLeft{};
     Vec3 velocity{0.0f}; // a missile's, units a second
+    // A fire engulfing a monster: the monster's radius and height, and its
+    // own seed for its noise (below 0: none, one by its place in the list).
+    Vec2 around{0.0f};
+    float seed = -1.0f;
 };
 
 // The objects with the sprite groups of their kinds; those whose kind is not

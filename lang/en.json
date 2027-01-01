@@ -10,6 +10,10 @@
     "repairAll": "Repair All",
     "repairedAll": "Repaired: %d, failed: %d"
   },
+  "item": {
+    "nobody": "nobody",
+    "usedBy": "Can be used by: %s"
+  },
   "modifiers": {
     "age": "Age",
     "base": "Base value",

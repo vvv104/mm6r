@@ -2,7 +2,9 @@
 
 #include "mm6r/data/item_table.h"
 
+#include <cctype>
 #include <charconv>
+#include <string>
 #include <system_error>
 
 namespace mm6r::rules {
@@ -66,6 +68,35 @@ BookStanding bookStanding(const Character& character, const CharacterRules& rule
         return BookStanding::Learnable;
     }
     return canLearn(character, rules, key) ? BookStanding::NeedsSkill : BookStanding::Never;
+}
+
+std::optional<std::vector<UserOfItem>> itemUses(const data::Item& item, std::span<const Character> characters,
+                                                const CharacterRules& rules, const GuildRules& guilds) {
+    std::vector<UserOfItem> uses;
+    uses.reserve(characters.size());
+    if (const auto spell = bookSpell(item)) {
+        for (const auto& character : characters) {
+            const auto standing = bookStanding(character, rules, guilds, *spell);
+            uses.push_back(standing == BookStanding::Learnable    ? UserOfItem::Now
+                           : standing == BookStanding::NeedsSkill ? UserOfItem::OnceLearnt
+                                                                  : UserOfItem::Never);
+        }
+        return uses;
+    }
+    // Its skill group as a key of the rules; Club and Misc name none.
+    std::string key;
+    for (const char c : item.skillGroup) {
+        key += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (rules.skillIndex(key) < 0) {
+        return std::nullopt;
+    }
+    for (const auto& character : characters) {
+        uses.push_back(hasSkillFor(character, rules, item) ? UserOfItem::Now
+                       : canLearn(character, rules, key)   ? UserOfItem::OnceLearnt
+                                                           : UserOfItem::Never);
+    }
+    return uses;
 }
 
 } // namespace mm6r::rules

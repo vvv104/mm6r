@@ -555,6 +555,33 @@ float InfoPopup::write(render::Canvas& canvas, const Font& font, std::string_vie
     return y - at.y;
 }
 
+float InfoPopup::writeColoured(render::Canvas& canvas, const Font& font, std::string_view text, Vec2 at,
+                               float width, float scale, u32 ink) {
+    const auto step = static_cast<float>(font.atlas.height() - kLineLess);
+    const auto measure = [&font](std::string_view part) { return font.atlas.width(part, 1.0f); };
+    float y = at.y;
+    for (const auto& line : ui::wrapRuns(ui::colouredRuns(text, ink), width, measure)) {
+        float x = at.x;
+        for (const auto& run : line) {
+            const float runWidth = measure(run.text);
+            (void)write(canvas, font, run.text, {x, y}, runWidth + 1.0f, scale, run.colour);
+            x += runWidth;
+        }
+        y += step;
+    }
+    return y - at.y;
+}
+
+float InfoPopup::colouredHeight(const Font& font, std::string_view text, float width) {
+    if (text.empty()) {
+        return 0.0f;
+    }
+    const auto measure = [&font](std::string_view part) { return font.atlas.width(part, 1.0f); };
+    const auto lines = ui::wrapRuns(ui::colouredRuns(text, 0), width, measure);
+    return static_cast<float>(std::max<std::size_t>(lines.size(), 1) *
+                              static_cast<std::size_t>(font.atlas.height() - kLineLess));
+}
+
 bool closes(const platform::Event& event, const ScrollRead& scroll) noexcept {
     using Type = platform::Event::Type;
     return (event.type == Type::KeyDown && event.key == platform::Key::Escape) ||
@@ -679,6 +706,9 @@ void InfoPopup::drawItem(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, c
         for (const auto& line : card.lines) {
             needed += height(m_lines, line, textWidth) + kLineGap;
         }
+        if (!card.usedBy.empty()) {
+            needed += colouredHeight(m_lines, card.usedBy, textWidth) + kLineGap;
+        }
         needed += height(m_notes, card.notes, textWidth);
         boxHeight = std::max(pictureSize.y + kPictureBelow + pictureTop, needed);
     }
@@ -728,11 +758,19 @@ void InfoPopup::drawItem(render::Canvas& canvas, IVec2 viewport, Vec2 pointer, c
               at + Vec2(textX + std::floor((inside - textX - statusWidth) / 2.0f),
                         std::floor(((boxHeight - kInside) / 2.0f) - (statusHeight / 2.0f))),
               inside - textX, scale, kStatusInk);
+        // Who may use it at the bottom, where the value would be.
+        const float usedTop = boxHeight - kInside - colouredHeight(m_lines, card.usedBy, textWidth);
+        (void)writeColoured(canvas, m_lines, card.usedBy, at + Vec2(textX, usedTop), textWidth, scale,
+                            kTextInk);
         return;
     }
     float y = kLinesTop;
     for (const auto& line : card.lines) {
         y += write(canvas, m_lines, line, at + Vec2(textX, y), textWidth, scale, kTextInk) + kLineGap;
+    }
+    if (!card.usedBy.empty()) {
+        y += writeColoured(canvas, m_lines, card.usedBy, at + Vec2(textX, y), textWidth, scale, kTextInk) +
+             kLineGap;
     }
     write(canvas, m_notes, card.notes, at + Vec2(textX, y), textWidth, scale, kTextInk);
     const float valueTop = boxHeight - kInside - static_cast<float>(m_lines.atlas.height());

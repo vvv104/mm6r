@@ -20,6 +20,10 @@ bool FrameMeter::add(const FrameTimes& frame) {
     m_sum.gpu.fireShadows += frame.gpu.fireShadows;
     m_sum.gpu.reflection += frame.gpu.reflection;
     m_sum.gpu.world += frame.gpu.world;
+    m_sum.gpu.sprites += frame.gpu.sprites;
+    m_sum.gpu.flames += frame.gpu.flames;
+    m_sum.gpu.smoke += frame.gpu.smoke;
+    m_sum.gpu.balls += frame.gpu.balls;
     m_sum.gpu.overlay += frame.gpu.overlay;
     m_longest = std::max(m_longest, frame.total);
     if (m_sum.total < m_span) {
@@ -39,9 +43,10 @@ bool FrameMeter::add(const FrameTimes& frame) {
         const auto& gpu = m_sum.gpu;
         m_line += std::format(
             "  draws {}  gpu {:.1f} (sun {:.1f}, fires {:.1f}, mirror {:.1f}, world {:.1f}, "
-            "over {:.1f})",
+            "sprites {:.1f}, flames {:.1f}, smoke {:.1f}, balls {:.1f}, over {:.1f})",
             std::llround(static_cast<double>(m_draws) / frames), mean(gpu.total), mean(gpu.sunShadows),
-            mean(gpu.fireShadows), mean(gpu.reflection), mean(gpu.world), mean(gpu.overlay));
+            mean(gpu.fireShadows), mean(gpu.reflection), mean(gpu.world), mean(gpu.sprites), mean(gpu.flames),
+            mean(gpu.smoke), mean(gpu.balls), mean(gpu.overlay));
     }
     m_frames = 0;
     m_draws = 0;

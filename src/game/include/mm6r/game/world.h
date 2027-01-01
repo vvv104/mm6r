@@ -379,10 +379,13 @@ public:
     // Every monster standing seen in `view` no deeper than `reach`, the
     // least deep first (read from the exe, FUN_0045be00: Inferno's and
     // Prismatic Light's); `hostileOnly`, `firstOnly` as nearestFoe's; with
-    // `dead`, the dead ones instead (Reanimate's).
+    // `dead`, the dead ones instead (Reanimate's). With `throughMonsters`
+    // (an area strike's, the user's choice) walls alone hide one, not other
+    // monsters standing before it.
     [[nodiscard]] std::vector<std::size_t> monstersSeen(const TriggerView& view, float reach,
                                                         bool hostileOnly = false, bool firstOnly = false,
-                                                        bool dead = false) const;
+                                                        bool dead = false,
+                                                        bool throughMonsters = false) const;
     // The least deep item on the ground or dead monster, as actNearest.
     bool pickUpNearest(const TriggerView& view, float reach);
     // A click on the sprite of `decoration` of the map, `depth` before the
@@ -837,6 +840,8 @@ public:
         // distance from the party, which its height adds to; the ground or
         // its life ends it.
         bool rained = false;
+        // A burst of an area strike: the monster it stands on.
+        std::optional<std::size_t> on{};
     };
     // As drawn: in the turn-based mode the party's shots as they are shown
     // (flyShotsOut).
@@ -947,6 +952,8 @@ public:
         Blow blow;
     };
     [[nodiscard]] std::vector<ShotBlow> takeShotBlows();
+    // Those not taken yet, kept (a check's log of a strike).
+    [[nodiscard]] std::span<const ShotBlow> shotBlows() const noexcept { return m_shotBlows; }
     // The bursts of the party's spells that reached it since the last call
     // (Strike::partyRadius): whose, and the strike.
     struct PartyBurst {
@@ -1006,10 +1013,19 @@ public:
     [[nodiscard]] std::vector<std::size_t> monstersWithin(float radius) const;
     // The selected character's spell strikes each of `monsters` at once
     // (read from the exe: Ring of Fire, Inferno, Prismatic Light): the burst
-    // `object` (dobjlist.bin) stands on each for its lifetime, and each is
-    // `strike` (takeShotBlows), 0 no burst. How many were struck.
+    // `object` (dobjlist.bin) stands on each for its lifetime (Missile::on),
+    // and each is `strike` (takeShotBlows), 0 no burst. A monster it does no
+    // harm to (immune, or all resisted) has no burst (the user's wish,
+    // deviations.md; the exe stands one on each). How many were struck.
     std::size_t strikeArea(std::span<const std::size_t> monsters, std::uint16_t object, const Strike& strike,
                            const rules::CombatRules& combat, const rules::CharacterRules& characters);
+    // The bursts strikeArea stood on monsters since the last call: which
+    // object and on which monster (for a fire drawn on it as it goes).
+    struct AreaBurst {
+        std::uint16_t object = 0;
+        std::size_t monster = 0;
+    };
+    [[nodiscard]] std::vector<AreaBurst> takeAreaBursts();
     // What a dead monster gave (searchMonster).
     struct Loot {
         bool searched = false;
@@ -1642,8 +1658,10 @@ private:
     [[nodiscard]] Target targetAlong(Vec3 eye, Vec3 direction, float distance, float feet,
                                      bool overTheDead = false) const;
     // Whether the eye sees monster `index` at one of `targets`: the ray meets
-    // it, or nothing short of it (the dead hide nothing).
-    [[nodiscard]] bool seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index) const;
+    // it, or nothing short of it (the dead hide nothing); with
+    // `throughMonsters` no wall short of it, whatever monsters stand there.
+    [[nodiscard]] bool seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index,
+                                   bool throughMonsters = false) const;
 
     // Puts `item` into a bag and says so ("You found an item (%s)!").
     void take(const rules::CharacterItem& item);
@@ -1662,13 +1680,6 @@ private:
     // OpenChest: opens chest `chest`, the first time laying its items out
     // in its grid. False if its trap went off, which leaves it shut.
     bool openChest(std::size_t chest);
-
-    // A face the party stands on that runs its event when stepped on.
-    struct SteppedOn {
-        std::size_t face = 0; // indoors its index; outdoors model << 16 | face
-        std::uint16_t event = 0;
-    };
-    [[nodiscard]] std::optional<SteppedOn> steppedOn() const;
 
     // Moves the clock on by `minutes` and runs the timers it reached; a day
     // without rest counts when `countsRest`.
@@ -1742,7 +1753,7 @@ private:
     void sayKeeper(std::uint32_t number, int line);
     // Makes the sound named `name` (rules::namedSound), the party's own.
     void sound(std::string_view name);
-    std::optional<std::size_t> m_standingOn; // SteppedOn::face of the last step
+    std::optional<std::size_t> m_standingOn; // the face last under the party (Underfoot::face)
     // A timer of the map's script: its event, the record after the timer's,
     // and when it goes off next (GameClock ticks).
     struct Timer {
@@ -1958,6 +1969,7 @@ private:
     bool m_snows = false;
     std::function<std::uint32_t(int)> m_spellSound;
     std::vector<PartyBurst> m_partyBursts;
+    std::vector<AreaBurst> m_areaBursts;
     std::vector<double> m_recoveryTicks; // by character, a part of a tick not yet taken off its recovery
     std::function<std::optional<int>(std::string_view)> m_treasureLevels;
     std::function<std::optional<TrapStats>(std::string_view)> m_trapStats;

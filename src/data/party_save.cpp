@@ -21,6 +21,7 @@ constexpr std::size_t kPosition = 0x28;
 constexpr std::size_t kYaw = 0x34;
 constexpr std::size_t kPitch = 0x38;
 constexpr std::size_t kDrawnPosition = 0x3C; // x, y, z, yaw, pitch as at kPosition
+constexpr std::size_t kSpeedUp = 0x5C;       // up (down below 0); 0x908ccc, read at 0x463a23
 constexpr std::size_t kFallFrom = 0x74;      // the height a fall is counted from
 constexpr std::size_t kTicks = 0x98;
 constexpr std::size_t kHeaderName = 0;
@@ -579,6 +580,9 @@ Result<std::vector<std::byte>> writePartySave(const SavedParty& party, std::span
         out.next(party.yaw);
         out.next(party.pitch);
     }
+    // Saved standing: a speed kept from the base (a new game's party falls
+    // at -50) has the original shake the view till a jump.
+    out.at(kSpeedUp, std::int32_t{0});
     out.at(kFallFrom, party.position[2]);
     out.at(kTicks, party.ticks);
     const auto& date = party.date;

@@ -383,6 +383,11 @@ void Renderer::beginFrame(u32 rgba) const {
     bgfx::setViewFrameBuffer(kWorldView, scene().frame);
     bgfx::setViewClear(kWorldView, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, rgba, 1.0f, 0);
     bgfx::setViewRect(kWorldView, 0, 0, static_cast<u16>(m_gameSize.x), static_cast<u16>(m_gameSize.y));
+    for (const bgfx::ViewId after : {kWorldSpriteView, kWorldFlameView, kWorldSmokeView, kWorldBallView}) {
+        bgfx::setViewFrameBuffer(after, scene().frame);
+        bgfx::setViewClear(after, BGFX_CLEAR_NONE);
+        bgfx::setViewRect(after, 0, 0, static_cast<u16>(m_gameSize.x), static_cast<u16>(m_gameSize.y));
+    }
     copyScene(m_gameOrigin, m_gameSize);
     // The bars round the game's rect, black: before it and after it, across
     // or down the window (empty when the game has all of it).
@@ -403,8 +408,11 @@ void Renderer::beginFrame(u32 rgba) const {
         bgfx::touch(view);
     }
     // In submission order: backgrounds such as the sky are drawn first.
-    bgfx::setViewMode(kWorldView, bgfx::ViewMode::Sequential);
-    bgfx::touch(kWorldView);
+    for (const bgfx::ViewId world :
+         {kWorldView, kWorldSpriteView, kWorldFlameView, kWorldSmokeView, kWorldBallView}) {
+        bgfx::setViewMode(world, bgfx::ViewMode::Sequential);
+        bgfx::touch(world);
+    }
     bgfx::dbgTextClear();
 }
 

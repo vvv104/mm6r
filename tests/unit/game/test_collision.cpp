@@ -480,7 +480,8 @@ TEST_CASE(
     CHECK(collider.pushOut({30.0f, 0.0f, 0.0f}, 20.0f, 100.0f, 32.0f).x == doctest::Approx(60.0f));
 }
 
-TEST_CASE("Collider::indoor walks a floor of a sector's list up to 60 degrees, a steeper one is a wall") {
+TEST_CASE(
+    "Collider::indoor: a face of a sector's floor list is a floor however steep, steep past 60 degrees") {
     // Two ramps rising north, each a floor of the sector: one at 53 degrees
     // (the entrance of the Abandoned Temple's door), one at 70.
     mm6r::data::BlvMap map;
@@ -504,14 +505,67 @@ TEST_CASE("Collider::indoor walks a floor of a sector's list up to 60 degrees, a
     map.sectors.resize(2);
     map.sectors[1].floors = {0, 1};
 
+    // The exe takes the height of every face of the list (FUN_0045dd10) and
+    // pulls the party down a steeper one (FUN_00463a20): the volcano's slope
+    // of the Hall of the Fire Lord, at 63 degrees, is stood on and slid down.
     const Collider collider = Collider::indoor(map, vertices, {}, {});
-    CHECK(collider.floorCount() == 1);
-    CHECK(collider.wallCount() == 1);
+    CHECK(collider.floorCount() == 2);
+    CHECK(collider.wallCount() == 0);
     CHECK(collider.floorUnder({50.0f, 30.0f, 0.0f}, 100.0f) == doctest::Approx(40.0f).epsilon(0.01));
-    CHECK_FALSE(collider.floorUnder({250.0f, 18.0f, 0.0f}, 100.0f).has_value());
+    const auto gentle = collider.groundUnder({50.0f, 30.0f, 0.0f}, 100.0f);
+    REQUIRE(gentle.has_value());
+    CHECK_FALSE(gentle->steep);
+    const auto steep = collider.groundUnder({250.0f, 18.0f, 0.0f}, 100.0f);
+    REQUIRE(steep.has_value());
+    CHECK(steep->height == doctest::Approx(50.0f).epsilon(0.01));
+    CHECK(steep->steep);
+    CHECK(steep->normal.y < 0.0f);
+    CHECK(glm::length(steep->normal) == doctest::Approx(1.0f));
     // Not in a floor list, a face as steep as the first is a wall.
     map.sectors[1].floors.clear();
     CHECK(Collider::indoor(map, vertices, {}, {}).floorCount() == 0);
+}
+
+TEST_CASE("Collider::pushOut: the walls of a shaft with an open bottom hold off the party falling in it") {
+    // As the pits of the Hall of the Fire Lord: a shaft (sector 2) whose
+    // bottom is a portal at z -400 into a room (sector 1) with its floor at
+    // -500. Over the shaft the floor under the party is the room's; the
+    // shaft's wall at x 0 still holds it off.
+    mm6r::data::BlvMap map;
+    map.vertices = {{0, -200, -400},    {0, 200, -400},    {0, 200, 0},      {0, -200, 0},
+                    {0, -200, -400},    {400, -200, -400}, {400, 200, -400}, {0, 200, -400},
+                    {-400, -400, -500}, {600, -400, -500}, {600, 400, -500}, {-400, 400, -500}};
+    std::vector<mm6r::Vec3> vertices;
+    for (const auto& v : map.vertices) {
+        vertices.emplace_back(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+    }
+    mm6r::data::BlvFace wall;
+    wall.vertices = {0, 1, 2, 3};
+    wall.normal = {65536, 0, 0};
+    wall.sector = 2;
+    mm6r::data::BlvFace bottom;
+    bottom.vertices = {4, 5, 6, 7};
+    bottom.normal = {0, 0, 65536};
+    bottom.attributes = mm6r::data::BlvFace::kPortal;
+    bottom.sector = 2;
+    bottom.backSector = 1;
+    mm6r::data::BlvFace floor;
+    floor.vertices = {8, 9, 10, 11};
+    floor.normal = {0, 0, 65536};
+    floor.sector = 1;
+    map.faces = {wall, bottom, floor};
+    map.sectors.resize(3);
+    map.sectors[1].floors = {2};
+    map.sectors[1].portals = {1};
+    map.sectors[2].portals = {1};
+
+    const Collider collider = Collider::indoor(map, vertices, {}, {});
+    REQUIRE(collider.wallCount() == 1);
+    CHECK(collider.floorUnder({20.0f, 0.0f, -200.0f}, -168.0f) == doctest::Approx(-500.0f));
+    const Vec3 pushed = collider.pushOut({20.0f, 0.0f, -200.0f}, 37.0f, 161.0f, 32.0f);
+    CHECK(pushed.x == doctest::Approx(37.0f));
+    // Below the shaft, in the room, the shaft's wall is not there.
+    CHECK(collider.pushOut({20.0f, 0.0f, -499.0f}, 37.0f, 60.0f, 32.0f).x == doctest::Approx(20.0f));
 }
 
 TEST_CASE("Collider::outdoor makes the monsters and people of the map cylinders on the ground") {

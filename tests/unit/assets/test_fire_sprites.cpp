@@ -597,6 +597,32 @@ TEST_CASE("parseObjectLights reads a ball's or a burst's size against the origin
         mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "size": 2}]})", "f").ok());
 }
 
+TEST_CASE("parseObjectLights reads a fire that engulfs its target and how long it burns") {
+    const auto lights = mm6r::assets::parseObjectLights(
+        R"({"objects": [{"object": 1091, "light": 900, "engulf": true, "life": 3.5},
+                        {"object": 1051, "light": 900, "burstOf": 1050}]})",
+        "fires.json");
+    REQUIRE(lights.ok());
+    REQUIRE(lights.value().size() == 2);
+    CHECK(lights.value()[0].engulf);
+    CHECK(lights.value()[0].life == 3.5f);
+    CHECK_FALSE(lights.value()[1].engulf);
+    // Its life only with engulf, over 0; engulf not with a ball or a burst
+    // of one (it takes its size from its target).
+    CHECK_FALSE(mm6r::assets::parseObjectLights(
+                    R"({"objects": [{"object": 1, "light": 9, "engulf": true, "life": 0}]})", "f")
+                    .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "life": 2}]})", "f").ok());
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(
+            R"({"objects": [{"object": 1, "light": 9, "ball": true, "engulf": true, "life": 2}]})", "f")
+            .ok());
+    CHECK_FALSE(
+        mm6r::assets::parseObjectLights(R"({"objects": [{"object": 1, "light": 9, "engulf": true}]})", "f")
+            .ok());
+}
+
 TEST_CASE("parseObjectLights reads a flame torn back without a rock and a burst rising as a bush of flame") {
     const auto lights = mm6r::assets::parseObjectLights(
         R"({"objects": [{"object": 1030, "light": 680, "ball": true, "tail": 1},

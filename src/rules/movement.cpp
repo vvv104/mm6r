@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -64,6 +65,23 @@ Result<Movement> parseMovement(std::string_view json, std::string_view source) {
             return makeError("true or false is required", std::format("{}: movement.{}", source, key));
         }
         *target = field->get<bool>();
+    }
+    {
+        const auto frames = movement->find("indoorFallFrames");
+        const auto anew = movement->find("indoorFallAnew");
+        if ((frames == movement->end()) != (anew == movement->end())) {
+            return makeError("indoorFallFrames and indoorFallAnew go together",
+                             std::format("{}: movement", source));
+        }
+        if (frames != movement->end()) {
+            if (!frames->is_number() || frames->get<double>() <= 0.0 || !anew->is_number() ||
+                anew->get<double>() <= 0.0) {
+                return makeError("positive numbers are required",
+                                 std::format("{}: movement.indoorFallFrames, indoorFallAnew", source));
+            }
+            result.indoorFallFrames = frames->get<float>();
+            result.indoorFallAnew = anew->get<float>();
+        }
     }
     if (const auto lift = movement->find("indoorLift"); lift != movement->end()) {
         if (!lift->is_number() || lift->get<double>() < 0.0) {
@@ -140,6 +158,14 @@ float flySway(const Movement& movement, double milliseconds) noexcept {
     const double turn = std::fmod(milliseconds, static_cast<double>(movement.flySwayMilliseconds)) /
                         static_cast<double>(movement.flySwayMilliseconds);
     return movement.flySwayHeight * static_cast<float>(std::cos(2.0 * std::numbers::pi * turn));
+}
+
+float fallHeightIndoors(const Movement& movement) noexcept {
+    if (movement.indoorFallFrames <= 0.0f || movement.gravity <= 0.0f) {
+        return movement.fallHeight;
+    }
+    const float speed = movement.indoorFallAnew * movement.indoorFallFrames;
+    return std::max(movement.fallHeight, speed * speed / (2.0f * movement.gravity));
 }
 
 } // namespace mm6r::rules

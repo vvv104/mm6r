@@ -24,6 +24,10 @@ struct ItemCard {
     std::vector<std::string> lines; // type, attack or armor, bonus or charges
     std::string notes;
     std::string value;
+    // Who of the party may use it, its names coloured (coloured_text.h): an
+    // item that asks something of its user only (rules::itemUses, the user's
+    // design); shown broken or not identified too.
+    std::string usedBy;
 };
 
 struct ItemCardTexts {

@@ -317,7 +317,7 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
         constexpr std::array<float, 4> kNoOffset{};
         bgfx::setUniform(m_state->uvOffset, kNoOffset.data());
         bgfx::setState(kState);
-        render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
+        render::submit(reflection ? kReflectionView : kWorldSpriteView, m_state->program);
         ++m_state->drawn;
     }
 }
@@ -366,7 +366,7 @@ void SpriteBillboards::drawOutline(const Camera& camera, std::size_t index, Vec4
     bgfx::setUniform(m_state->outlineStep, &steps);
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_LEQUAL |
                    BGFX_STATE_MSAA);
-    render::submit(kWorldView, m_state->outline);
+    render::submit(kWorldBallView, m_state->outline);
 }
 
 void SpriteBillboards::drawShadows(const ShadowMap& shadows,

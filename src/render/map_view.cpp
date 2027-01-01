@@ -1171,6 +1171,9 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
         std::vector<assets::TrailMark> now;
         now.reserve(m_balls.size());
         for (const auto& ball : m_balls) {
+            if (ball.engulf) {
+                continue; // a fire on a monster leaves none
+            }
             now.push_back({.at = ball.middle,
                            .born = 0.0,
                            .sector = static_cast<u16>(ball.sector),
@@ -1275,6 +1278,9 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
                     m_fireEffects->draw(mirrored, m_fires, seconds, m_visible, true);
                     m_fireEffects->drawSmoke(mirrored, puffs, seconds, m_visible, true);
                     m_fireEffects->drawBalls(mirrored, m_balls, seconds, m_visible, true);
+                    if (m_warmFires) {
+                        m_fireEffects->warm(true);
+                    }
                 }
             }
             light.reflection = Vec4(1.0f, 1.0f / static_cast<float>(viewport.x),
@@ -1297,6 +1303,10 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
             m_fireEffects->draw(camera, m_fires, seconds, m_visible);
             m_fireEffects->drawSmoke(camera, puffs, seconds, m_visible);
             m_fireEffects->drawBalls(camera, m_balls, seconds, m_visible);
+            if (std::exchange(m_warmFires, false)) {
+                m_fireEffects->warm();
+                m_firesWarm = true;
+            }
         }
         if (m_outline) {
             const auto found =
@@ -1346,17 +1356,21 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
     };
     for (std::size_t i = 0; i < objects.size(); ++i) {
         const auto kind = std::ranges::find(lights, objects[i].kind, &assets::ObjectLight::object);
-        if (kind == lights.end() || (!kind->ball && !kind->burstOf)) {
+        if (kind == lights.end() || (!kind->ball && !kind->burstOf && !kind->engulf)) {
             continue;
         }
-        const float radius = ballRadius(kind->burstOf.value_or(objects[i].kind)) * kind->size;
+        // A fire engulfing a monster is as large as the monster: its radius
+        // half its height, how wide against that its own.
+        const Vec2 around = objects[i].around;
+        const float radius =
+            kind->engulf ? around.y / 2.0f : ballRadius(kind->burstOf.value_or(objects[i].kind)) * kind->size;
         if (radius <= 0.0f) {
             continue;
         }
         PlasmaBall ball{.middle = objects[i].position,
                         .radius = radius,
                         .sector = objects[i].sector,
-                        .seed = static_cast<float>(i) * 13.7f,
+                        .seed = objects[i].seed >= 0.0f ? objects[i].seed : static_cast<float>(i) * 13.7f,
                         .rock = kind->rock,
                         .tail = kind->tail,
                         .flash = kind->flash,
@@ -1365,6 +1379,11 @@ void MapView::setObjects(std::span<const assets::ObjectSprite> objects) {
         if (kind->burstOf) {
             ball.burst = 1.0f - std::clamp(objects[i].burstLeft.value_or(1.0f), 0.0f, 1.0f);
             ball.swell = assets::burstRadius(1.0f, kind->grow, ball.burst);
+        }
+        if (kind->engulf) {
+            ball.engulf = true;
+            ball.burst = 1.0f - std::clamp(objects[i].burstLeft.value_or(1.0f), 0.0f, 1.0f);
+            ball.tail = around.x / radius;
         }
         if (const float speed = glm::length(objects[i].velocity); speed > 0.0f) {
             ball.way = objects[i].velocity / speed;

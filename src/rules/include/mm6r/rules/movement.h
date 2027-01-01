@@ -38,6 +38,12 @@ struct Movement {
     // each character `fallDamagePercent` % of its full HP for each 256 units.
     float fallHeight = 0.0f;
     float fallDamagePercent = 0.0f;
+    // Indoors the exe takes the top of a fall anew whenever one of its frames
+    // (`indoorFallFrames` a second) begins with the party less than
+    // `indoorFallAnew` over the floor (deviations.md W7): 0 when the file has
+    // none, a fall indoors then as outdoors.
+    float indoorFallFrames = 0.0f;
+    float indoorFallAnew = 0.0f;
     // On a steep slope the party is pulled down so that it walks up no slope
     // steeper than this (radians; degrees in the file): the exe's pull went by
     // the length of its frame, so by the machine.
@@ -80,5 +86,12 @@ struct Movement {
 // How far above its height the swaying party is at `milliseconds` of real
 // time (Movement::flySwayHeight).
 [[nodiscard]] float flySway(const Movement& movement, double milliseconds) noexcept;
+
+// How high a fall must be indoors to hurt: one whose last frame of the exe
+// begins `indoorFallAnew` or more over the floor, falling from rest that
+// fast, (anew * frames)^2 / (2 * gravity) (about 3500, so none in the
+// original's dungeons but the deepest); `fallHeight` if that is lower or the
+// file has none.
+[[nodiscard]] float fallHeightIndoors(const Movement& movement) noexcept;
 
 } // namespace mm6r::rules

@@ -395,8 +395,17 @@ public:
             return world.m_questBits.contains(value);
         case data::EvtVariable::Autonotes:
             return world.m_autonotes.contains(value);
-        case data::EvtVariable::Inventory:
-            return world.carries(value);
+        case data::EvtVariable::Inventory: {
+            // In the bags of those ForPlayer names, or in the hand; none
+            // taken (found in the exe: 0x4401a9). The bag of items of no
+            // known shape is the whole party's.
+            const auto in = [value](std::span<const rules::CharacterItem> items) {
+                return std::ranges::find(items, value, &rules::CharacterItem::number) != items.end();
+            };
+            return (world.m_held && world.m_held->number == value) || in(world.m_bag) ||
+                   std::ranges::any_of(
+                       targets(), [&](const rules::Character* character) { return in(character->items); });
+        }
         case data::EvtVariable::Gold:
             return world.m_party.gold >= value;
         case data::EvtVariable::Food:
@@ -1132,7 +1141,7 @@ Result<void> World::load(std::string_view file, const Destination& to) {
     takeChests(chests);
     rollChests();
     // Arriving on such a face does not run its event; stepping onto it does.
-    const auto standing = steppedOn();
+    const auto standing = underfoot();
     m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
     // Into the log before what the map's events do as it loads.
     if (cameFrom) {
@@ -2888,19 +2897,18 @@ std::size_t World::strikeArea(std::span<const std::size_t> monsters, std::uint16
         if (index >= here->size()) {
             continue;
         }
-        const auto& monster = (*here)[index];
-        if (burst != nullptr && object != 0) {
-            // On it, up its height (read from the exe).
+        const Vec3 at =
+            placeOf((*here)[index]) + Vec3(0.0f, 0.0f, static_cast<float>((*here)[index].height) / 2.0f);
+        const auto blow = blowAt(index, m_selected, strike, combat, characters);
+        if (burst != nullptr && object != 0 && blow.damage > 0) {
+            // On it, up its height (read from the exe); none where it does
+            // nothing (the user's wish).
             m_missiles.push_back(
-                {.kind = object,
-                 .position = placeOf(monster) + Vec3(0.0f, 0.0f, static_cast<float>(monster.height) / 2.0f),
-                 .ticks = burst->lifetime,
-                 .burst = true});
+                {.kind = object, .position = at, .ticks = burst->lifetime, .burst = true, .on = index});
             ++m_missileChanges;
+            m_areaBursts.push_back({.object = object, .monster = index});
         }
-        m_shotBlows.push_back({.shooter = m_selected,
-                               .monster = index,
-                               .blow = blowAt(index, m_selected, strike, combat, characters)});
+        m_shotBlows.push_back({.shooter = m_selected, .monster = index, .blow = blow});
         ++struck;
     }
     return struck;
@@ -2916,6 +2924,10 @@ std::vector<World::ShotBlow> World::takeShotBlows() {
 
 std::vector<World::PartyBurst> World::takePartyBursts() {
     return std::exchange(m_partyBursts, {});
+}
+
+std::vector<World::AreaBurst> World::takeAreaBursts() {
+    return std::exchange(m_areaBursts, {});
 }
 
 void World::recover(float seconds) {
@@ -3407,7 +3419,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             if (!place || placeOf(monster) != glm::round(*place)) {
                 place = placeOf(monster);
             }
-            auto ground = m_collider.floorUnder(*place, place->z);
+            auto ground = m_collider.floorUnder(*place, place->z, /*steep=*/false);
             if (land != nullptr) {
                 ground = std::max(terrainHeight(land->geometry, *place), ground.value_or(-1.0e9f));
             }
@@ -3448,7 +3460,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             // Held by something in the air: down onto the floor first, as the
             // way goes there, so as to pass under it or round it.
             if (m_monsterTicks < m_ways[i].held && up < -edge) {
-                const auto under = m_collider.floorUnder(from, from.z);
+                const auto under = m_collider.floorUnder(from, from.z, /*steep=*/false);
                 if (under && *under < from.z - edge) {
                     pitch = -std::numbers::pi_v<float> / 2.0f;
                 }
@@ -3483,7 +3495,7 @@ void World::moveMonsters(const rules::Movement& movement, float seconds, float p
             to = m_collider.squeeze(from, to - from, radius, std::min(radius, movement.radius), height);
         }
         // The ground under its next place: the terrain or what stands on it.
-        const auto floor = m_collider.floorUnder(to, std::max(from.z, to.z) + climb);
+        const auto floor = m_collider.floorUnder(to, std::max(from.z, to.z) + climb, /*steep=*/false);
         std::optional<float> ground = floor;
         if (land != nullptr) {
             ground = std::max(terrainHeight(land->geometry, to), floor.value_or(-1.0e9f));
@@ -3882,7 +3894,8 @@ std::optional<Vec3> World::shoveOn(std::size_t index, std::span<const std::size_
             next = slid;
         }
         if (kind != nullptr && !kind->flies) {
-            auto ground = m_collider.floorUnder(next, std::max(was.z, next.z) + climbOf(radius, movement));
+            auto ground = m_collider.floorUnder(next, std::max(was.z, next.z) + climbOf(radius, movement),
+                                                /*steep=*/false);
             if (land != nullptr) {
                 ground = std::max(terrainHeight(land->geometry, next), ground.value_or(-1.0e9f));
             }
@@ -4125,7 +4138,8 @@ void World::spawnAt(const std::vector<std::string>& names, Vec3 center) {
         if (map != nullptr) {
             // Indoors on the floor of the point's sector, near its height; else on the point.
             const auto floor = m_collider.floorUnder(Vec3(at.x, at.y, center.z),
-                                                     center.z + static_cast<float>(rules.floorReach));
+                                                     center.z + static_cast<float>(rules.floorReach),
+                                                     /*steep=*/false);
             const bool placed = sector && spawn.sectorOf(at) == sector && floor &&
                                 std::abs(*floor - center.z) <= static_cast<float>(rules.floorReach);
             at = placed ? Vec3(at.x, at.y, *floor) : center;
@@ -4283,10 +4297,14 @@ constexpr float kSeenSlack = 4.0f;
 
 } // namespace
 
-bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index) const {
+bool World::seesMonster(Vec3 eye, std::span<const Vec3> targets, std::size_t index,
+                        bool throughMonsters) const {
     return std::ranges::any_of(targets, [&](Vec3 target) {
         if (faceInWay(eye, target)) {
             return false;
+        }
+        if (throughMonsters) {
+            return true;
         }
         const float distance = glm::length(target - eye);
         const auto hit = targetAlong(eye, target - eye, distance, 0.0f, /*overTheDead=*/true);
@@ -4303,7 +4321,7 @@ bool World::faceInWay(Vec3 eye, Vec3 target) const {
 }
 
 std::vector<std::size_t> World::monstersSeen(const TriggerView& view, float reach, bool hostileOnly,
-                                             bool firstOnly, bool dead) const {
+                                             bool firstOnly, bool dead, bool throughMonsters) const {
     // Those in the view by depth, the least deep first, that are seen.
     struct Candidate {
         float depth = 0.0f;
@@ -4333,7 +4351,8 @@ std::vector<std::size_t> World::monstersSeen(const TriggerView& view, float reac
     std::ranges::stable_sort(candidates, {}, &Candidate::depth);
     std::vector<std::size_t> seen;
     for (const auto& candidate : candidates) {
-        if (seesMonster(view.eye, spriteTargets(candidate.centre, candidate.half), candidate.index)) {
+        if (seesMonster(view.eye, spriteTargets(candidate.centre, candidate.half), candidate.index,
+                        throughMonsters)) {
             seen.push_back(candidate.index);
             if (firstOnly) {
                 break;
@@ -5785,12 +5804,6 @@ namespace {
 constexpr float kStandingSlack = 32.0f;
 
 } // namespace
-
-std::optional<World::SteppedOn> World::steppedOn() const {
-    const auto under = underfoot();
-    return under && under->event != 0 ? std::optional(SteppedOn{.face = under->face, .event = under->event})
-                                      : std::nullopt;
-}
 
 Vec3 World::feetOnFloor(const rules::Steps& steps) const noexcept {
     Vec3 feet = m_body.placement.position;
@@ -7766,12 +7779,16 @@ Result<StepResult> World::step(const MotionInput& input, const rules::Movement& 
     if (m_exploration.cells > 0 && outdoor() != nullptr) {
         (void)m_explored[m_file].see(m_body.placement.position, m_exploration);
     }
+    // The face the party stands on runs its event as the party comes onto it
+    // from another; over nothing (a leap, the gap between two steps) it is
+    // still on the last, so that coming down on it again runs nothing.
     if (!result.mapChanged) {
-        const auto standing = steppedOn();
-        if (standing && standing->face != m_standingOn) {
-            runEvent(standing->event);
+        if (const auto under = underfoot()) {
+            if (under->event != 0 && under->face != m_standingOn) {
+                runEvent(under->event);
+            }
+            m_standingOn = under->face;
         }
-        m_standingOn = standing ? std::optional<std::size_t>(standing->face) : std::nullopt;
     }
     return result;
 }
@@ -8370,7 +8387,7 @@ std::optional<Vec3> World::stepOf(std::size_t index, Vec3 from, Vec2 to, bool up
         constexpr float kHighest = 4096.0f;
         const auto ceiling = m_collider.ceilingAbove(from, from.z + (height / 2.0f));
         const float top = std::min(from.z + kHighest, ceiling ? *ceiling - height : from.z + kHighest);
-        const auto floor = m_collider.floorUnder(Vec3(to, from.z), top);
+        const auto floor = m_collider.floorUnder(Vec3(to, from.z), top, /*steep=*/false);
         const Vec3 middle(0.0f, 0.0f, height / 2.0f);
         if (!flies || !floor || *floor <= from.z + climb) {
             return std::nullopt;
@@ -8382,7 +8399,7 @@ std::optional<Vec3> World::stepOf(std::size_t index, Vec3 from, Vec2 to, bool up
         from = over;
     }
     const auto groundAt = [&](Vec3 at) -> std::optional<float> {
-        const auto floor = m_collider.floorUnder(at, from.z + climb);
+        const auto floor = m_collider.floorUnder(at, from.z + climb, /*steep=*/false);
         return land != nullptr
                    ? std::optional(std::max(terrainHeight(land->geometry, at), floor.value_or(-1.0e9f)))
                    : floor;

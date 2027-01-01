@@ -273,6 +273,12 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
     const glm::mat4 projection = camera.projection(aspect, bgfx::getCaps()->homogeneousDepth);
     const bgfx::ViewId into = options.reflection ? kReflectionView : kWorldView;
     bgfx::setViewTransform(into, glm::value_ptr(view), glm::value_ptr(projection));
+    if (!options.reflection) {
+        for (const bgfx::ViewId after :
+             {kWorldSpriteView, kWorldFlameView, kWorldSmokeView, kWorldBallView}) {
+            bgfx::setViewTransform(after, glm::value_ptr(view), glm::value_ptr(projection));
+        }
+    }
 
     // Face winding is not settled yet, so both sides are drawn. Batches come
     // in layer order and a later one wins at equal depth (shores over water).

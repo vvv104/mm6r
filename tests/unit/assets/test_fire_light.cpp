@@ -103,6 +103,41 @@ TEST_CASE("objectFireLight: whole in flight; a burst flares and dies with its li
     CHECK(end.colour.x == doctest::Approx(0.0f));
 }
 
+TEST_CASE("objectFireLight: a fire engulfing a monster grows as it climbs, holds, and dies down from half "
+          "its life") {
+    const mm6r::assets::ObjectLight kind{
+        .object = 1091, .light = 900.0f, .strength = 2.0f, .engulf = true, .life = 3.5f};
+    const auto lit = [&](float age) {
+        return mm6r::assets::objectFireLight(kind, Vec3(0.0f), 1.0f - age, 1.0f).colour.x /
+               (2.0f * mm6r::assets::kFireColour.x);
+    };
+    CHECK(lit(0.0f) == doctest::Approx(0.0f));
+    CHECK(lit(0.1f) > 0.3f);
+    CHECK(lit(0.1f) < 1.0f);
+    CHECK(lit(0.3f) == doctest::Approx(1.0f));
+    CHECK(lit(0.5f) == doctest::Approx(1.0f));
+    CHECK(lit(0.75f) == doctest::Approx(0.5f));
+    CHECK(lit(1.0f) == doctest::Approx(0.0f));
+    // Its reach whole while it burns.
+    CHECK(mm6r::assets::objectFireLight(kind, Vec3(0.0f), 0.6f, 1.0f).radius == doctest::Approx(900.0f));
+}
+
+TEST_CASE("burnsAsPlasma: an object whose ball, burst or engulfing fire is ours") {
+    const std::vector<mm6r::assets::ObjectLight> lights{
+        {.object = 1030, .light = 680.0f, .ball = true},
+        {.object = 1031, .light = 450.0f, .burstOf = std::uint16_t{1030}},
+        {.object = 1091, .light = 900.0f, .engulf = true, .life = 1.4f},
+        {.object = 1000, .light = 300.0f},
+    };
+    CHECK(mm6r::assets::burnsAsPlasma(lights, 1030));
+    // Inferno flies nothing of ours, but its burst engulfs.
+    CHECK(mm6r::assets::burnsAsPlasma(lights, 1090));
+    // A light alone draws no ball; an object with no light of ours none.
+    CHECK_FALSE(mm6r::assets::burnsAsPlasma(lights, 1000));
+    CHECK_FALSE(mm6r::assets::burnsAsPlasma(lights, 1200));
+    CHECK_FALSE(mm6r::assets::burnsAsPlasma(lights, 0));
+}
+
 TEST_CASE("burstRadius swells from the ball's size to grow times it, fast at first") {
     CHECK(mm6r::assets::burstRadius(55.0f, 2.0f, 0.0f) == doctest::Approx(55.0f));
     CHECK(mm6r::assets::burstRadius(55.0f, 2.0f, 1.0f) == doctest::Approx(110.0f));

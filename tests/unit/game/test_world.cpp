@@ -581,6 +581,14 @@ TEST_CASE("World runs the event of a face the party steps onto, once") {
     world.placeParty({.position = {100.0f, 0.0f, 0.0f}});
     REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
     CHECK(said(world) == std::vector<std::string>{"A trap!"});
+    // Over nothing, as in a leap or over the gap between two steps, the party
+    // is still on it: coming down on it again runs nothing (the stairs of the
+    // Silver Helm Outpost, each of whose steps turns others over).
+    world.placeParty({.position = {100.0f, 0.0f, 300.0f}});
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    world.placeParty({.position = {100.0f, 0.0f, 0.0f}});
+    REQUIRE(world.step({}, movement, 1.0f / 60.0f).ok());
+    CHECK(said(world).empty());
 
     // Arriving on it does not run the event.
     REQUIRE(world.enter("d01.blv", {.position = {100.0f, 0.0f, 0.0f}}).ok());
@@ -878,6 +886,55 @@ TEST_CASE("World hurts the characters DamagePlayer names through what the game m
     world.runEvent(21);
     CHECK(hurts.size() == world.roster().characters.size());
     CHECK(hurts.front() == std::pair(5, 30));
+}
+
+TEST_CASE(
+    "World: Compare of an item looks in the bags of those ForPlayer names and in the hand, taking none") {
+    // The Stone Face of the Hall of the Fire Lord: each character without
+    // the item is hurt (found in the exe: 0x4401a9 looks through the 138
+    // items of the character Compare is for, then at the item in the hand).
+    using mm6r::data::EvtOp;
+    using mm6r::data::EvtVariable;
+    constexpr auto kItems = static_cast<int>(EvtVariable::Inventory);
+    FakeMaps maps;
+    std::vector<std::byte> bytes;
+    for (std::uint8_t who = 0; who < 4; ++who) {
+        const auto at = static_cast<std::uint8_t>(who * 3);
+        addRecord(bytes, 21, at, EvtOp::ForPlayer, {who});
+        addRecord(bytes, 21, static_cast<std::uint8_t>(at + 1), EvtOp::Compare,
+                  {kItems, 0xE2, 0x01, 0, 0, static_cast<std::uint8_t>(at + 3)});
+        addRecord(bytes, 21, static_cast<std::uint8_t>(at + 2), EvtOp::DamagePlayer, {who, 0, 50, 0, 0, 0});
+    }
+    addRecord(bytes, 21, 12, EvtOp::Exit, {0});
+    maps.scripts.emplace_back(
+        "oute3", mm6r::game::MapScript{.events = mm6r::data::EvtScript::parse(bytes, "oute3.evt").value(),
+                                       .strings = {}});
+    World world(maps, kTravel);
+    REQUIRE(world.enter("oute3.odm", {}).ok());
+    REQUIRE(world.roster().characters.size() == 4);
+    std::vector<const mm6r::rules::Character*> hurt;
+    world.setCharacterEvents([&hurt](const mm6r::rules::Character&) {
+        return mm6r::game::CharacterEventContext{
+            .fullHitPoints = 0,
+            .fullSpellPoints = 0,
+            .now = 0,
+            .hurt = {},
+            .damage = [&hurt](mm6r::rules::Character& character, int, int) { hurt.push_back(&character); },
+            .year = 0};
+    });
+    auto& characters = world.roster().characters;
+    characters[0].items = {{.number = 482}};
+    characters[2].items = {{.number = 482}};
+    world.runEvent(21);
+    REQUIRE(hurt.size() == 2);
+    CHECK(hurt[0] == &characters[1]);
+    CHECK(hurt[1] == &characters[3]);
+    CHECK(characters[0].items.size() == 1); // not taken
+    // The one in the hand passes for whoever is asked.
+    hurt.clear();
+    world.held() = mm6r::rules::CharacterItem{.number = 482};
+    world.runEvent(21);
+    CHECK(hurt.empty());
 }
 
 TEST_CASE("World takes away a decoration whose event becomes none") {
@@ -3354,6 +3411,59 @@ TEST_CASE("World sees the outdoor map about the party with every step") {
     CHECK(seen->at(at.x, at.y) == mm6r::game::ExploredMap::Seen::Fully);
     world.setExplored("outd3.odm", mm6r::game::ExploredMap(88));
     CHECK(world.explored("outd3.odm") != nullptr);
+}
+
+TEST_CASE(
+    "World: in the Hall of the Fire Lord the party slides down the volcano and drops through its pits to "
+    "the chutes, never into the rock" *
+    doctest::skip(!mm6r::test::hasData())) {
+    // Sector 1 of d04: the volcano's top at z -736, its slope (63 degrees, a
+    // floor of the sector's list) down to -1248, where a rim 32 wide rings
+    // eight pits. Each pit drops through an open bottom at -1760 onto a chute
+    // down to the passages at -2272; under the rim is rock.
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto movement = mm6r::rules::loadRuleset(MM6R_RULES_DIR, "mm6").value().movement;
+    World world(maps.value(), kTravel);
+    REQUIRE(world.enter("d04.blv", {}).ok());
+    const auto run = [&](Vec3 start, float yaw, bool running, int walkSteps) {
+        world.placeParty({.position = start, .yaw = yaw});
+        world.leap(0.0f);
+        float lowest = start.z;
+        for (int i = 0; i < walkSteps + 240; ++i) {
+            const bool walking = i < walkSteps;
+            REQUIRE(world
+                        .step({.forward = walking ? 1.0f : 0.0f, .run = running && walking}, movement,
+                              1.0f / 60.0f)
+                        .ok());
+            lowest = std::min(lowest, world.party().position.z);
+        }
+        return lowest;
+    };
+    const float kPi = std::numbers::pi_v<float>;
+    // Off the top every way.
+    for (int way = 0; way < 8; ++way) {
+        const float lowest = run({0.0f, 0.0f, -735.0f}, static_cast<float>(way) * kPi / 4.0f, false, 180);
+        INFO("way " << way);
+        CHECK(lowest > -2290.0f);
+        const Vec3 end = world.party().position;
+        CHECK(world.collider().floorUnder(end, end.z + 2.0f).value_or(-1e6f) ==
+              doctest::Approx(end.z).epsilon(0.01));
+    }
+    // From the rim, where the party stood in the play test (by the north-west
+    // pit), and from the middle of each straight piece of the rim.
+    const std::array<Vec3, 5> rims{Vec3{-328.0f, 328.0f, -1247.0f}, Vec3{400.0f, 0.0f, -1247.0f},
+                                   Vec3{0.0f, 400.0f, -1247.0f}, Vec3{-400.0f, 0.0f, -1247.0f},
+                                   Vec3{0.0f, -400.0f, -1247.0f}};
+    for (const Vec3 rim : rims) {
+        for (int way = 0; way < 8; ++way) {
+            for (const bool running : {false, true}) {
+                const float lowest = run(rim, static_cast<float>(way) * kPi / 4.0f, running, 90);
+                INFO("rim " << rim.x << "," << rim.y << " way " << way << " running " << running);
+                CHECK(lowest > -2290.0f);
+            }
+        }
+    }
 }
 
 TEST_CASE("World: the party walks up the 53-degree ramp of the Abandoned Temple through its door, and back" *
@@ -6071,11 +6181,34 @@ TEST_CASE("World lets the party strike the monsters near it at once, a burst on 
     CHECK(w.world.missiles()[0].kind == 521);
     CHECK(w.world.missiles()[0].burst);
     CHECK(w.world.missiles()[0].position.x == doctest::Approx(300.0f));
+    CHECK(w.world.missiles()[0].on == std::optional<std::size_t>{0}); // the monster it stands on
+    const auto bursts = w.world.takeAreaBursts();
+    REQUIRE(bursts.size() == 1);
+    CHECK(bursts[0].object == 521);
+    CHECK(bursts[0].monster == 0);
+    CHECK(w.world.takeAreaBursts().empty());
     const auto blows = w.world.takeShotBlows();
     REQUIRE(blows.size() == 1);
     CHECK(blows[0].blow.hit);
     CHECK(blows[0].blow.damage == 4);
     CHECK(w.world.monsters()[0].hitPoints == 6);
+}
+
+TEST_CASE("World lets an area strike stand no burst on a monster it does nothing to (the user's wish)") {
+    const auto& rules = mm6Ruleset();
+    WanderingWorld w({300, 0, 0}, 0);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const auto near = w.world.monstersWithin(512.0f);
+    REQUIRE(near.size() == 1);
+    const World::Strike strike{.attack = 0,
+                               .damage = [](const mm6r::rules::Random&, int, int) { return 0; },
+                               .missesWithCondition = false,
+                               .rollsHit = false,
+                               .resistance = std::nullopt};
+    CHECK(w.world.strikeArea(near, 521, strike, rules.combat, rules.characters) == 1);
+    CHECK(w.world.missiles().empty());
+    CHECK(w.world.takeAreaBursts().empty());
+    CHECK(w.world.takeShotBlows().size() == 1);
 }
 
 TEST_CASE("World lays one of a strike's spells picked for each monster it takes hold of") {
@@ -6480,6 +6613,18 @@ TEST_CASE("World lets the trigger held search the dead one after another, a body
     nearSearched = true;
     CHECK(w.world.actNearest(east, 512.0f, World::Nearest::Lying));
     CHECK_FALSE(w.world.actNearest(east, 512.0f, World::Nearest::Lying));
+}
+
+TEST_CASE("World sees a monster behind another for an area strike, walls alone hiding it (the user's "
+          "choice)") {
+    // One at 300 and another at 1000 behind it, east of the party.
+    WanderingWorld w(
+        {300, 0, 0}, 4, {}, [](mm6r::data::OdmMap& land) { land.spawns[1].position = {1000, 0, 0}; }, 2);
+    w.world.placeParty({.position = {0.0f, 0.0f, 0.0f}});
+    const World::TriggerView east{.eye = {0.0f, 0.0f, 100.0f}, .forward = {1.0f, 0.0f, 0.0f}};
+    CHECK(w.world.monstersSeen(east, 4096.0f) == std::vector<std::size_t>{0});
+    CHECK(w.world.monstersSeen(east, 4096.0f, false, false, false, /*throughMonsters=*/true) ==
+          std::vector<std::size_t>{0, 1});
 }
 
 TEST_CASE("World finds the nearest monster standing in the view for the attack key, as the exe") {

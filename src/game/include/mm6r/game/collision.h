@@ -33,8 +33,9 @@ public:
 
     // The faces of an indoor map, with its vertices at `vertices` (as the map
     // starts: data::startingVertexPositions), portals left out (a face of a
-    // sector's floor list a floor up to 60 degrees, as the exe's); its
-    // decorations with a radius in `kinds`, and its monsters (*.dlv).
+    // sector's floor list a floor however steep, steep past 60 degrees, as the
+    // exe's); its decorations with a radius in `kinds`, and its monsters
+    // (*.dlv).
     static Collider indoor(const data::BlvMap& map, std::span<const Vec3> vertices,
                            const data::DecorationList& kinds, std::span<const data::DlvMonster> monsters);
 
@@ -76,7 +77,20 @@ public:
     [[nodiscard]] std::size_t cylinderCount() const noexcept { return m_cylinders.size(); }
 
     // The highest floor under (x, y) no higher than `top`; nullopt if none.
-    [[nodiscard]] std::optional<float> floorUnder(Vec3 point, float top) const;
+    // With `steep` false, the steep floors (groundUnder) are left out: a
+    // monster walks on none (its steps climb as high as its radius, and
+    // such a face held it off as a wall before the party slid down them;
+    // our choice, the exe's monsters not read).
+    [[nodiscard]] std::optional<float> floorUnder(Vec3 point, float top, bool steep = true) const;
+    // That floor: its height there, its unit normal and whether it is steep
+    // (a face of an indoor sector's floor list steeper than 60 degrees: the
+    // exe pulls the party down it, FUN_00463a20).
+    struct Ground {
+        float height = 0.0f;
+        Vec3 normal{0.0f, 0.0f, 1.0f};
+        bool steep = false;
+    };
+    [[nodiscard]] std::optional<Ground> groundUnder(Vec3 point, float top) const;
 
     // Whether nothing of the faces stands between `from` and `to`.
     [[nodiscard]] bool clear(Vec3 from, Vec3 to) const;
@@ -139,7 +153,21 @@ private:
         Vec3 normal{0.0f}; // unit
         Vec3 min{0.0f};
         Vec3 max{0.0f};
+        bool steep = false; // a floor the party slides down
     };
+    // A level portal of an indoor map, an open bottom (or top) between two
+    // sectors: a party over it is in both.
+    struct Opening {
+        std::vector<Vec3> points;
+        Vec3 normal{0.0f}; // unit
+        Vec3 min{0.0f};
+        Vec3 max{0.0f};
+        std::uint16_t sector = 0;
+        std::uint16_t back = 0;
+    };
+    std::vector<Opening> m_openings;
+    // The sectors of sectorsOver, kept to spare allocations.
+    mutable std::vector<std::uint16_t> m_over;
     struct Cylinder {
         Vec3 base{0.0f};
         float radius = 0.0f;
@@ -157,6 +185,8 @@ private:
     using Cells = std::unordered_map<std::int64_t, std::vector<std::uint32_t>>;
     std::array<Cells, 3> m_cells;
     mutable std::vector<std::uint32_t> m_near; // the faces of a question, kept to spare allocations
+    // pushOut's walls, apart from m_near: isStep asks for floors within its loop.
+    mutable std::vector<std::uint32_t> m_nearWalls;
     // Per list the last question (`m_question`) that looked at each face, so
     // that a line through many cells looks at a face once.
     mutable std::array<std::vector<std::uint32_t>, 3> m_looked;
@@ -182,14 +212,20 @@ private:
     // sill at the top of a steep ramp, which the party nearing it on the ramp
     // has more than a step under its top).
     [[nodiscard]] bool isStep(const Face& wall, float stepHeight) const;
-    // A floor if its normal's z is at least `floorNormalZ`.
+    // A floor if its normal's z is at least `floorNormalZ`; steep if a floor
+    // with the z less than `steepNormalZ`.
     void addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ,
-                 std::uint16_t sector);
+                 std::uint16_t sector, float steepNormalZ = 0.0f);
+    // The floor face floorUnder(point, top) finds; nullptr for none.
+    [[nodiscard]] const Face* faceUnder(Vec3 point, float top, bool steep = true) const;
     // The sector of the floor floorUnder(point, top) finds; 0 for none.
     [[nodiscard]] std::uint16_t sectorUnder(Vec3 point, float top) const;
-    // The sectors of the floors under the middle of a party at `feet` and
-    // under its side to each of the four quarters, `radius` off; 0 for none.
-    [[nodiscard]] std::array<std::uint16_t, 5> sectorsUnder(Vec3 feet, float radius, float top) const;
+    // The sectors a party at `feet` is over, into m_over: under its middle and
+    // under its side to each of the four quarters, `radius` off, the sector of
+    // the floor no higher than `top` and of each opening between that floor
+    // and `top` (a shaft's open bottom: its walls hold the party falling
+    // down it). Empty if there is no floor under the middle.
+    void sectorsOver(Vec3 feet, float radius, float top) const;
 };
 
 } // namespace mm6r::game

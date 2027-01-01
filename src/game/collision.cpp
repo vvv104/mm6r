@@ -19,10 +19,12 @@ namespace {
 // Faces whose normal is within 45 degrees of up are floors, of down
 // ceilings; the rest are walls.
 constexpr float kFloorNormalZ = 0.7071f;
-// Indoors a face of a sector's floor list is a floor up to 60 degrees (read
-// from the exe: it takes the height of every face of the list, FUN_0045dd10,
-// and pulls the party down only on one steeper, FUN_00463a20).
-constexpr float kListedFloorNormalZ = 0.5f;
+// Indoors a face of a sector's floor list is a floor however steep, and one
+// steeper than 60 degrees is steep (read from the exe: it takes the height of
+// every face of the list, FUN_0045dd10, and pulls the party down a steeper
+// one, FUN_00463a20): the volcano's slope of the Hall of the Fire Lord.
+constexpr float kListedFloorNormalZ = 1e-3f;
+constexpr float kSteepFloorNormalZ = 0.5f;
 
 // The side of a cell of the faces' grid, in map units.
 constexpr float kCell = 512.0f;
@@ -144,7 +146,7 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
     std::vector<Vec3> points;
     for (std::size_t f = 0; f < map.faces.size(); ++f) {
         const auto& face = map.faces[f];
-        if (face.portal() || face.untouchable()) {
+        if (face.untouchable()) {
             continue;
         }
         points.clear();
@@ -153,8 +155,28 @@ Collider Collider::indoor(const data::BlvMap& map, std::span<const Vec3> vertice
                 points.push_back(vertices[id]);
             }
         }
+        if (face.portal()) {
+            // Level portals: open bottoms and tops between sectors.
+            const Vec3 normal = toVec3(face.normal);
+            if (points.size() >= 3 && glm::length(normal) > 0.0f &&
+                std::abs(glm::normalize(normal).z) >= kFloorNormalZ) {
+                Opening opening{.points = points,
+                                .normal = glm::normalize(normal),
+                                .min = points[0],
+                                .max = points[0],
+                                .sector = face.sector,
+                                .back =
+                                    static_cast<std::uint16_t>(std::max<std::int16_t>(face.backSector, 0))};
+                for (const Vec3 point : points) {
+                    opening.min = glm::min(opening.min, point);
+                    opening.max = glm::max(opening.max, point);
+                }
+                collider.m_openings.push_back(std::move(opening));
+            }
+            continue;
+        }
         collider.addFace(points, toVec3(face.normal), f, listedFloor[f] ? kListedFloorNormalZ : kFloorNormalZ,
-                         face.sector);
+                         face.sector, listedFloor[f] ? kSteepFloorNormalZ : 0.0f);
     }
     collider.placeDecorations(map.decorations, kinds, {}, {});
     for (const auto& monster : monsters) {
@@ -173,7 +195,7 @@ void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::uint16_t 
 }
 
 void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t source, float floorNormalZ,
-                       std::uint16_t sector) {
+                       std::uint16_t sector, float steepNormalZ) {
     const float length = glm::length(normal);
     if (points.size() < 3 || length <= 0.0f) {
         return;
@@ -191,6 +213,7 @@ void Collider::addFace(std::span<const Vec3> points, Vec3 normal, std::size_t so
     std::uint8_t which = kWalls;
     if (face.normal.z >= floorNormalZ) {
         which = kFloors;
+        face.steep = face.normal.z < steepNormalZ;
     } else if (face.normal.z <= -kFloorNormalZ) {
         which = kCeilings;
     }
@@ -320,43 +343,69 @@ std::optional<float> heightOver(std::span<const Vec3> points, Vec3 normal, Vec3 
 
 } // namespace
 
-std::optional<float> Collider::floorUnder(Vec3 point, float top) const {
+const Collider::Face* Collider::faceUnder(Vec3 point, float top, bool steep) const {
     std::optional<float> best;
+    const Face* found = nullptr;
     for (const auto index : near(kFloors, point, point)) {
         const Face& face = m_floors[index];
-        if (face.min.z > top) {
+        if (face.min.z > top || (face.steep && !steep)) {
             continue;
         }
         const auto z = heightOver(face.points, face.normal, face.min, face.max, point);
         if (z && *z <= top && (!best || *z > *best)) {
             best = z;
+            found = &face;
         }
     }
-    return best;
+    return found;
+}
+
+std::optional<float> Collider::floorUnder(Vec3 point, float top, bool steep) const {
+    const Face* face = faceUnder(point, top, steep);
+    if (face == nullptr) {
+        return std::nullopt;
+    }
+    return heightOver(face->points, face->normal, face->min, face->max, point);
+}
+
+std::optional<Collider::Ground> Collider::groundUnder(Vec3 point, float top) const {
+    const Face* face = faceUnder(point, top);
+    if (face == nullptr) {
+        return std::nullopt;
+    }
+    return Ground{.height = *heightOver(face->points, face->normal, face->min, face->max, point),
+                  .normal = face->normal,
+                  .steep = face->steep};
 }
 
 std::uint16_t Collider::sectorUnder(Vec3 point, float top) const {
-    std::optional<float> best;
-    std::uint16_t sector = 0;
-    for (const auto index : near(kFloors, point, point)) {
-        const Face& face = m_floors[index];
-        if (face.min.z > top) {
-            continue;
-        }
-        const auto z = heightOver(face.points, face.normal, face.min, face.max, point);
-        if (z && *z <= top && (!best || *z > *best)) {
-            best = z;
-            sector = face.sector;
-        }
-    }
-    return sector;
+    const Face* face = faceUnder(point, top);
+    return face != nullptr ? face->sector : std::uint16_t{0};
 }
 
-std::array<std::uint16_t, 5> Collider::sectorsUnder(Vec3 feet, float radius, float top) const {
-    return {sectorUnder(feet, top), sectorUnder(feet + Vec3(radius, 0.0f, 0.0f), top),
-            sectorUnder(feet - Vec3(radius, 0.0f, 0.0f), top),
-            sectorUnder(feet + Vec3(0.0f, radius, 0.0f), top),
-            sectorUnder(feet - Vec3(0.0f, radius, 0.0f), top)};
+void Collider::sectorsOver(Vec3 feet, float radius, float top) const {
+    m_over.clear();
+    const std::array<Vec3, 5> points{feet, feet + Vec3(radius, 0.0f, 0.0f), feet - Vec3(radius, 0.0f, 0.0f),
+                                     feet + Vec3(0.0f, radius, 0.0f), feet - Vec3(0.0f, radius, 0.0f)};
+    for (std::size_t p = 0; p < points.size(); ++p) {
+        const Vec3 point = points.at(p);
+        const Face* face = faceUnder(point, top);
+        if (face == nullptr) {
+            if (p == 0) {
+                return; // over no floor: no sector holds the walls to it
+            }
+            continue;
+        }
+        m_over.push_back(face->sector);
+        const float floor = *heightOver(face->points, face->normal, face->min, face->max, point);
+        for (const Opening& opening : m_openings) {
+            const auto z = heightOver(opening.points, opening.normal, opening.min, opening.max, point);
+            if (z && *z >= floor && *z <= top) {
+                m_over.push_back(opening.sector);
+                m_over.push_back(opening.back);
+            }
+        }
+    }
 }
 
 std::optional<float> Collider::ceilingAbove(Vec3 point, float bottom) const {
@@ -721,11 +770,13 @@ Vec3 Collider::pushOut(Vec3 feet, float radius, float height, float stepHeight, 
         // Indoors a wall holds the party off only if it is of a sector the
         // party is over: the sectors of a map may lie through one another (a
         // passage through a room below, its wall across the passage).
-        const auto over = sectorsUnder(feet, radius, feet.z + stepHeight);
-        for (const auto index :
-             near(kWalls, feet - Vec3(radius, radius, 0.0f), feet + Vec3(radius, radius, 0.0f))) {
+        // Over a shaft's open bottom the party is in the shaft too.
+        sectorsOver(feet, radius, feet.z + stepHeight);
+        m_nearWalls = near(kWalls, feet - Vec3(radius, radius, 0.0f), feet + Vec3(radius, radius, 0.0f));
+        for (const auto index : m_nearWalls) {
             const Face& face = m_walls[index];
-            if (face.sector != 0 && over[0] != 0 && std::ranges::find(over, face.sector) == over.end()) {
+            if (face.sector != 0 && !m_over.empty() && m_over.front() != 0 &&
+                std::ranges::find(m_over, face.sector) == m_over.end()) {
                 continue;
             }
             const float bottom = feet.z + stepHeight;

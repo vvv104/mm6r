@@ -14,9 +14,10 @@ struct ViewTime {
 
 // What a frame took of the graphics card, in seconds, by the kinds of its
 // views (src/render/views.h): the depth seen from the sun or the moon, that
-// round our fires, the world mirrored under the water, the world itself and
-// what is drawn over it (the scene's picture copied, the interface, the
-// debug UI, the black bars); and its draw calls.
+// round our fires, the world mirrored under the water, the world itself (the
+// sky, the faces), its sprites and monsters, its flames (torches), their
+// smoke, the fire balls and their bursts, and what is drawn over it (the scene's picture copied, the
+// interface, the debug UI, the black bars); and its draw calls.
 struct GpuTimes {
     u32 draws = 0;
     double total = 0.0;
@@ -24,6 +25,10 @@ struct GpuTimes {
     double fireShadows = 0.0;
     double reflection = 0.0;
     double world = 0.0;
+    double sprites = 0.0;
+    double flames = 0.0;
+    double smoke = 0.0;
+    double balls = 0.0;
     double overlay = 0.0;
 };
 

@@ -143,6 +143,19 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
     }
     // A rise higher than a step stops the party.
     const bool tooHigh = floor && floor->height > from.z + movement.stepHeight;
+    // Nor does it go where a floor would cut through it, higher than a step
+    // over its feet and lower than its top, as it was not where it stood: a
+    // wall no higher than a step over its feet does not hold it off (it is
+    // walked up), but falling down a shaft past the top of its wall the party
+    // has no floor there to walk up onto, and the floor beyond the wall is
+    // over its feet by more than a step once it gets there (the rim of the
+    // pits of the Hall of the Fire Lord; our fix: it went under the rim).
+    const auto cutBy = [&](Vec3 feet) {
+        const float reach = movement.height - movement.ceilingGive - movement.stepHeight;
+        const auto within = around.ground(Vec3(feet.x, feet.y, feet.z + reach));
+        return within && within->height > feet.z + movement.stepHeight + 1.0f;
+    };
+    const bool intoFloor = !body.flying && cutBy(at.position) && !cutBy(from);
     // Walking, the edge of water stops the party as an invisible wall, but
     // with Water Walk (read from the exe).
     const auto intoWater = [&] {
@@ -167,9 +180,18 @@ float stepParty(PartyBody& body, const MotionInput& input, const rules::Movement
         const auto ceiling = around.ceiling(Vec3(at.position.x, at.position.y, feet));
         return ceiling && *ceiling < feet + movement.height - movement.ceilingGive;
     };
-    if (tooHigh || offFloor || intoWater() || tooLow()) {
+    if (tooHigh || intoFloor || offFloor || intoWater() || tooLow()) {
         at.position.x = from.x;
         at.position.y = from.y;
+        // Kept from a floor's cut, out of the walls it is in where it stood
+        // (the shaft's wall it fell past the top of, now higher than a step
+        // over its feet), lest the next step take its middle through it.
+        if (intoFloor && around.pushOut) {
+            const Vec3 out = around.pushOut(at.position);
+            if (around.ground(out) && !cutBy(out)) {
+                at.position = out;
+            }
+        }
         floor = around.ground(at.position);
     }
     // Over none before the step nor after it, the party is put back where it
@@ -393,11 +415,13 @@ Surroundings outdoorSurroundings(const data::OdmMap& map, const data::TileTable&
 
 Surroundings indoorSurroundings(const Collider& collider, const rules::Movement& movement) {
     return {.ground = [&collider, &movement](Vec3 feet) -> std::optional<Ground> {
-                if (const auto floor = collider.floorUnder(feet, feet.z + movement.stepHeight)) {
-                    return Ground{.height = *floor + movement.indoorLift,
-                                  .steep = false,
+                // A steep face of a sector's floor list the party slides down
+                // (read from the exe, FUN_00463a20).
+                if (const auto floor = collider.groundUnder(feet, feet.z + movement.stepHeight)) {
+                    return Ground{.height = floor->height + movement.indoorLift,
+                                  .steep = floor->steep,
                                   .water = false,
-                                  .normal = Vec3(0.0f, 0.0f, 1.0f)};
+                                  .normal = floor->normal};
                 }
                 return std::nullopt;
             },

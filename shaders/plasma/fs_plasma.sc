@@ -38,9 +38,13 @@ uniform vec4 u_ballWay;   // xyz: where it flies (a unit vector, or none), w: it
 #define LOOK_ROCK 1.0
 #define LOOK_FLAME 2.0
 #define LOOK_RISE 3.0
+#define LOOK_ENGULF 4.0
 
 #define BALL_STEPS 24
 #define ROCK_STEPS 40
+// A lump of flame (Fire Bolt) fewer: monsters cast it in volleys, and each
+// step of its three kinds of fire is dear (the user's choice: simpler).
+#define FLAME_STEPS 24
 #define RISE_STEPS 48
 // The rock's size within its fire, and the fire's width round it.
 #define ROCK_RADIUS 0.42
@@ -50,8 +54,124 @@ uniform vec4 u_ballWay;   // xyz: where it flies (a unit vector, or none), w: it
 #define RISE_BASE 0.3
 // A lump of flame's boiling heart.
 #define FLAME_HEART 0.45
+// A fire engulfing a monster, in halves of its height: how far below the
+// middle drawn the monster's middle stands (render::FireEffects'
+// kEngulfLift), how high over its middle the drop's tip reaches as it
+// wraps it (its feet at -1, its head at 1), and how high the fire has gone
+// when it is gone.
+#define ENGULF_LIFT 0.3
+#define ENGULF_TOP 1.6
+#define ENGULF_OFF 2.0
+// How far its torn edge reaches out of its drop (against its width), below
+// its foot and over its tongues' middle height: where the ray is worked out.
+#define ENGULF_EDGE 1.2
+#define ENGULF_BELOW 0.3
+#define ENGULF_ABOVE 1.0
+#define ENGULF_STEPS 16
+#define EMBERS 12
 
 #include "fire.sh"
+
+// A fire engulfing a monster, `age` of its life gone: how high its foot has
+// lifted off the ground and its tongues' middle height reach (in halves of
+// the monster's height about its middle).
+vec2 engulfSpan(float age)
+{
+	float head = mix(-1.0, ENGULF_TOP, smoothstep(0.0, 0.5, age)) + (ENGULF_OFF - ENGULF_TOP) * smoothstep(0.5, 1.0, age);
+	float foot = mix(-1.1, ENGULF_OFF, smoothstep(0.3, 1.0, age));
+	return vec2(foot, head);
+}
+
+// A fire engulfing a monster at `m` (in halves of its height about its
+// middle), `age` of its life gone, `wide` its widest half against that:
+// its density and heat. One sweep up: the fire bursts out under its feet,
+// its tongues shoot up over its head within half its life, while its foot
+// lifts off the ground behind them from a third of it, so that the whole
+// fire rises off the monster and is gone over its head. Not one blob:
+// strands of flame twisting up its skin (ridged noise drawn out upward,
+// warped sideways), each tongue's tip its own height round it; white hot
+// at its foot and in its brightest strands, orange and red higher up, its
+// tips burning out dark as soot.
+vec2 engulfFire(vec3 m, float age, float time, float wide)
+{
+	float climb = smoothstep(0.0, 0.5, age);
+	vec2 span = engulfSpan(age);
+	float foot = span.x;
+	float head = span.y;
+	// A drop wrapping it: round at its foot, tapering over its head; nothing
+	// to work out beyond its widest edge (engulfSpan's margins).
+	float s = clamp((m.z + 1.0) / (ENGULF_TOP + 1.0), 0.0, 1.0);
+	float bulb = (0.4 - s) / 0.42;
+	float shape = s < 0.4 ? sqrt(max(1.0 - bulb * bulb, 0.0)) : 0.25 + 0.75 * pow(max((1.0 - s) / 0.6, 0.0), 0.8);
+	float width = wide * shape;
+	if (length(m.xy) > width * ENGULF_EDGE || m.z < foot - ENGULF_BELOW || m.z > head + ENGULF_ABOVE)
+	{
+		return vec2(0.0, 0.0);
+	}
+	// Turned about its middle by a slow field, so that the strands twist as
+	// they go up.
+	float twist = (fireFbm2(vec3(m.xy * 1.6, m.z * 0.9 - time * 2.2) + vec3(3.0, 8.0, 1.0)) - 0.375) * 2.4;
+	vec2 at = vec2(m.x * cos(twist) - m.y * sin(twist), m.x * sin(twist) + m.y * cos(twist));
+	float side = length(at);
+	float scale = 3.2 / max(wide, 0.5);
+	float n = fireFbm2(vec3(at * scale, m.z * 1.3 - time * 6.0) + vec3(5.0, 2.0, 9.0)) * 1.2;
+	float strand = 1.0 - abs(2.5 * fireFbm2(vec3(at * scale * 1.6, m.z * 0.8 - time * 7.5) + vec3(1.0, 13.0, 4.0)) - 1.0);
+	// Each tongue's tip its own height round the monster.
+	vec2 facing = at / max(side, 0.001);
+	float tip = fireFbm2(vec3(facing * 1.8, time * 1.7) + vec3(7.0, 3.0, 5.0));
+	float top = head + 1.2 * (tip - 0.4) * climb;
+	float band = clamp((m.z - foot) / max(top - foot, 0.05), 0.0, 1.0);
+	float edge = width * (0.6 + 1.2 * (n - 0.45));
+	float density = smoothstep(edge, edge * 0.5, side);
+	// Its inside thinner than its skin, so that it wraps the monster.
+	density *= mix(0.3, 1.0, smoothstep(edge * 0.25, edge * 0.8, side));
+	// Between its lifting foot and its tongues' tips, torn at both.
+	density *= smoothstep(foot - 0.1, foot + 0.25, m.z + 0.4 * (n - 0.45)) *
+		smoothstep(top, top - 0.45, m.z + 0.5 * (n - 0.45)) * smoothstep(-1.08, -0.95, m.z);
+	density *= mix(0.25, 1.5, strand);
+	float heat = 0.85 - 0.95 * band - 0.3 * side / max(width, 0.01) + 1.1 * (strand - 0.55) + 0.7 * (n - 0.45) +
+		0.25 * (1.0 - smoothstep(0.0, 0.25, age)) - 0.35 * smoothstep(0.55, 1.0, age);
+	return vec2(density * 0.8, heat);
+}
+
+// The embers of a fire engulfing a monster, seen along the ray from `from`
+// along `dir` (in halves of its height about its middle, `wide` its widest
+// half against that): flung up off it as it burns, drifting and slowing,
+// each from yellow through red to dark as its own life goes. Their light
+// (premultiplied) and how much they cover.
+vec4 engulfEmbers(vec3 from, vec3 dir, float age, float wide)
+{
+	vec3 light = vec3(0.0, 0.0, 0.0);
+	float cover = 0.0;
+	for (int k = 0; k < EMBERS; ++k)
+	{
+		float f = float(k);
+		vec3 roll = vec3(fireLattice(vec3(f, 2.0, 5.0)), fireLattice(vec3(f, 7.0, 3.0)),
+			fireLattice(vec3(f, 13.0, 11.0)));
+		float start = 0.1 + 0.45 * roll.z;
+		float own = (age - start) / 0.45;
+		if (own <= 0.0 || own >= 1.0)
+		{
+			continue;
+		}
+		float turn = 6.28318 * roll.x;
+		vec3 away = vec3(cos(turn), sin(turn), 0.0);
+		float gone = 1.0 - (1.0 - own) * (1.0 - own);
+		vec3 at = away * wide * (0.6 + 0.6 * gone) + vec3(0.0, 0.0, mix(-0.7, 0.8, roll.y) + 1.4 * gone) -
+			vec3(0.0, 0.0, ENGULF_LIFT);
+		at.xy += 0.15 * vec2(sin(own * 9.0 + f), cos(own * 7.0 + f));
+		float t = max(dot(at - from, dir), 0.0);
+		float d = length(from + dir * t - at);
+		float spot = smoothstep(0.04, 0.0, d);
+		float glow = 0.3 * exp(-d * 28.0);
+		float heat = 0.9 * (1.0 - own);
+		vec3 colour = fireColour(heat) * (0.5 + 2.4 * heat);
+		float seen = clamp(spot + glow, 0.0, 1.0) * (1.0 - smoothstep(0.8, 1.0, own));
+		light += colour * seen * (1.0 - cover);
+		cover += seen * spot * (1.0 - cover);
+	}
+	return vec4(light, cover);
+}
 
 // One layer of the churning at `p` at `time`, `shift` its place in its cycle
 // (0 or 0.5): the noise zoomed out from the middle as its cycle goes (lumps
@@ -161,35 +281,28 @@ vec4 riseSparks(vec3 from, vec3 dir, float age)
 	return vec4(light, cover);
 }
 
-// The tongues of a lump of flame at `p` (its middle at 0, `back` the way it
-// leaves behind): each shoots out of the heart a way of its own, rather
-// back than ahead, and dies, new ones after it. Their density and heat.
+// The tongues of a lump of flame (its middle at 0, `back` the way it leaves
+// behind): each shoots out of the heart a way of its own, rather back than
+// ahead, and dies, new ones after it. Each one's way and length (xyz, w) and
+// how much of it is left (its fade), the same along a ray.
 #define TONGUES 6
-vec2 flameTongues(vec3 p, vec3 back, float time)
+vec4 tongueWay(int k, vec3 back, float time)
 {
-	float density = 0.0;
-	float heat = 0.0;
-	for (int k = 0; k < TONGUES; ++k)
-	{
-		float cycle = time * 5.0 + float(k) / float(TONGUES);
-		float phase = fract(cycle);
-		vec3 id = vec3(floor(cycle), float(k), 3.0);
-		vec3 way = vec3(fireLattice(id), fireLattice(id + vec3(0.0, 17.0, 0.0)),
-			fireLattice(id + vec3(0.0, 0.0, 29.0))) * 2.0 - 1.0;
-		way = normalize(way + back * 0.9 + vec3(0.0, 0.0, 0.3));
-		float tongue = 0.4 + 0.7 * phase;
-		float fade = sin(3.14159 * phase);
-		float t = clamp(dot(p, way), 0.0, tongue);
-		float d = length(p - way * t);
-		float width = 0.2 * (1.0 - t / tongue) * fade + 0.015;
-		float one = smoothstep(width, width * 0.3, d) * fade;
-		if (one > density)
-		{
-			density = one;
-			heat = 1.0 - 0.8 * t / tongue;
-		}
-	}
-	return vec2(density, heat);
+	float cycle = time * 5.0 + float(k) / float(TONGUES);
+	vec3 id = vec3(floor(cycle), float(k), 3.0);
+	vec3 way = vec3(fireLattice(id), fireLattice(id + vec3(0.0, 17.0, 0.0)),
+		fireLattice(id + vec3(0.0, 0.0, 29.0))) * 2.0 - 1.0;
+	return vec4(normalize(way + back * 0.9 + vec3(0.0, 0.0, 0.3)), 0.4 + 0.7 * fract(cycle));
+}
+
+// The density and heat at `p` of a tongue of way and length `way`, `fade`
+// of it left.
+vec2 tongueAt(vec3 p, vec4 way, float fade)
+{
+	float t = clamp(dot(p, way.xyz), 0.0, way.w);
+	float d = length(p - way.xyz * t);
+	float width = 0.2 * (1.0 - t / way.w) * fade + 0.015;
+	return vec2(smoothstep(width, width * 0.3, d) * fade, 1.0 - 0.8 * t / way.w);
 }
 
 void main()
@@ -201,6 +314,7 @@ void main()
 	bool rock = abs(look - LOOK_ROCK) < 0.5;
 	bool flame = abs(look - LOOK_FLAME) < 0.5;
 	bool rise = abs(look - LOOK_RISE) < 0.5;
+	bool engulf = abs(look - LOOK_ENGULF) < 0.5;
 	vec3 dir = normalize(v_world - eye);
 	vec3 from = (eye - u_ballAt.xyz) / u_ballAt.w;
 	// Where the ray meets the sphere its edge may reach.
@@ -218,29 +332,83 @@ void main()
 	{
 		discard;
 	}
-	int steps = rise ? RISE_STEPS : (rock || flame) ? ROCK_STEPS : BALL_STEPS;
-	float stride = (far - near) / float(steps);
 	float age = u_ballBurst.x;
+	int steps = rise ? RISE_STEPS : rock ? ROCK_STEPS : flame ? FLAME_STEPS : engulf ? ENGULF_STEPS : BALL_STEPS;
+	if (engulf)
+	{
+		// Only where its fire may be now: within the upright cylinder round
+		// its drop, between its foot and its tongues' tips. A ray missing it
+		// still meets the embers.
+		vec2 span = engulfSpan(age) - vec2(ENGULF_LIFT + ENGULF_BELOW, ENGULF_LIFT - ENGULF_ABOVE);
+		float wall = u_ballWay.w * ENGULF_EDGE;
+		float flat2 = dot(dir.xy, dir.xy);
+		float across = dot(from.xy, dir.xy);
+		float off = dot(from.xy, from.xy) - wall * wall;
+		float meet = across * across - flat2 * off;
+		if (flat2 > 1.0e-6 && meet > 0.0)
+		{
+			float wide2 = sqrt(meet);
+			near = max(near, (-across - wide2) / flat2);
+			far = min(far, (-across + wide2) / flat2);
+		}
+		else if (off > 0.0)
+		{
+			far = near;
+		}
+		if (abs(dir.z) > 1.0e-6)
+		{
+			float one = (span.x - from.z) / dir.z;
+			float two = (span.y - from.z) / dir.z;
+			near = max(near, min(one, two));
+			far = min(far, max(one, two));
+		}
+		else if (from.z < span.x || from.z > span.y)
+		{
+			far = near;
+		}
+		if (far <= near)
+		{
+			steps = 0;
+			far = near;
+		}
+	}
+	float stride = (far - near) / float(max(steps, 1));
 	bool burst = age >= 0.0;
 	bool flash = burst && u_ballBurst.z > 0.5;
 	// The way a rock's fire streams: back from where it flies, else up.
 	vec3 back = length(u_ballWay.xyz) > 0.5 ? -u_ballWay.xyz : vec3(0.0, 0.0, 1.0);
 	float tail = max(u_ballWay.w, 0.01);
+	vec4 ways[TONGUES];
+	float fades[TONGUES];
+	for (int k = 0; k < TONGUES; ++k)
+	{
+		ways[k] = flame ? tongueWay(k, back, time) : vec4(0.0, 0.0, 1.0, 1.0);
+		fades[k] = sin(3.14159 * (ways[k].w - 0.4) / 0.7);
+	}
 	vec3 light = vec3(0.0, 0.0, 0.0);
 	float through = 1.0;
+	// An engulfing fire takes few steps, each pixel's put off by its own
+	// share of one, so that their layers blur into grain rather than bands.
+	float shift = engulf ? fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) : 0.5;
 	for (int i = 0; i < RISE_STEPS; ++i)
 	{
 		if (i >= steps)
 		{
 			break;
 		}
-		vec3 p = from + dir * (near + (float(i) + 0.5) * stride);
+		vec3 p = from + dir * (near + (float(i) + shift) * stride);
 		float r = length(p);
 		float density = 0.0;
 		float heat = 0.0;
 		if (rise)
 		{
 			vec2 fire = riseFire(p + vec3(0.0, 0.0, RISE_BASE), age, time);
+			density = fire.x;
+			heat = fire.y;
+		}
+		else if (engulf)
+		{
+			vec2 fire = engulfFire(p + vec3(0.0, 0.0, ENGULF_LIFT), age, time, u_ballWay.w);
 			density = fire.x;
 			heat = fire.y;
 		}
@@ -260,11 +428,21 @@ void main()
 			float along = clamp(t / tail, 0.0, 1.0);
 			float width = t < 0.0 ? sqrt(max(ROCK_FIRE * ROCK_FIRE - t * t, 0.0))
 				: ROCK_FIRE * (1.0 - 0.8 * along);
-			// A lump of flame's tongues finer, faster and torn harder.
-			float n = flame ? fireFbm4(p * 3.4 - back * time * 8.0 + vec3(0.0, 7.0, 3.0))
-				: fireFbm4(p * 2.4 - back * time * 5.0 + vec3(0.0, 7.0, 3.0));
+			// A lump of flame's tongues finer, faster and torn harder: two
+			// octaves of noise, scaled to four's middle and reach, and none
+			// where its torn edge cannot reach (1.23 of the width at most).
+			float n = 0.45;
+			if (!flame)
+			{
+				n = fireFbm4(p * 2.4 - back * time * 5.0 + vec3(0.0, 7.0, 3.0));
+			}
+			else if (along < 1.0 && side < width * 1.25)
+			{
+				n = 1.25 * fireFbm2(p * 3.4 - back * time * 8.0 + vec3(0.0, 7.0, 3.0));
+			}
 			float edge = width * (flame ? 0.55 + 1.4 * (n - 0.45) : 0.7 + 0.9 * (n - 0.45));
-			density = smoothstep(edge, edge * 0.4, side) * smoothstep(1.0, 0.55, along);
+			density = flame && (along >= 1.0 || side >= width * 1.25) ? 0.0
+				: smoothstep(edge, edge * 0.4, side) * smoothstep(1.0, 0.55, along);
 			heat = 1.0 - 0.85 * along - 0.5 * side / max(width, 0.01) + 1.2 * (n - 0.45);
 			if (rock)
 			{
@@ -276,19 +454,30 @@ void main()
 				// Its trail of fire thinner, behind a heart that boils as a
 				// fireball's, smaller, and tongues shooting out of it.
 				density *= 0.6;
-				float boil = (ballChurn(p * 2.2, time * 1.4) - 0.47) * 2.6;
-				float rim = FLAME_HEART * (1.0 + 0.35 * boil);
-				float heart = smoothstep(rim, rim - 0.15, r);
-				if (heart * 1.5 > density)
+				// The heart's churning only where its rim may reach (its
+				// boil at most 1.4), the tongues only within their reach.
+				if (r < FLAME_HEART * 1.5)
 				{
-					density = heart * 1.5;
-					heat = 0.9 - 0.6 * r / FLAME_HEART + 0.9 * boil + 0.25;
+					float boil = (ballChurn(p * 2.2, time * 1.4) - 0.47) * 2.6;
+					float rim = FLAME_HEART * (1.0 + 0.35 * boil);
+					float heart = smoothstep(rim, rim - 0.15, r);
+					if (heart * 1.5 > density)
+					{
+						density = heart * 1.5;
+						heat = 0.9 - 0.6 * r / FLAME_HEART + 0.9 * boil + 0.25;
+					}
 				}
-				vec2 tongues = flameTongues(p, back, time);
-				if (tongues.x > density)
+				if (r < 1.35)
 				{
-					density = tongues.x;
-					heat = tongues.y;
+					for (int k = 0; k < TONGUES; ++k)
+					{
+						vec2 one = tongueAt(p, ways[k], fades[k]);
+						if (one.x > density)
+						{
+							density = one.x;
+							heat = one.y;
+						}
+					}
 				}
 			}
 		}
@@ -339,6 +528,13 @@ void main()
 		vec4 sparks = riseSparks(from + vec3(0.0, 0.0, RISE_BASE), dir, age);
 		light = sparks.rgb + light * (1.0 - sparks.a);
 		through *= 1.0 - sparks.a;
+	}
+	else if (engulf)
+	{
+		// The embers flung up off the burning monster.
+		vec4 embers = engulfEmbers(from, dir, age, u_ballWay.w);
+		light = embers.rgb + light * (1.0 - embers.a);
+		through *= 1.0 - embers.a;
 	}
 	gl_FragColor = vec4(light, 1.0 - through);
 }

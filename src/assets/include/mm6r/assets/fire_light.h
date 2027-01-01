@@ -72,6 +72,11 @@ inline constexpr float kFireFade = 0.25f;
 // original's pictures) grows up from where it hit as a bush of flame
 // tongues and breaks into dying sparks, instead of swelling as a ball. A
 // ball or a burst is drawn `size` times as large as the original's picture.
+// A burst that engulfs its target (`engulf`, Inferno's; the user's design)
+// is fire welling up from under the monster it fell on and wrapping it
+// whole as a drop, as large as the monster, going with it, for `life`
+// seconds (longer than the object's own life: it is only seen), then
+// dying down slowly.
 struct ObjectLight {
     std::uint16_t object = 0;
     float light = 0.0f;
@@ -85,7 +90,14 @@ struct ObjectLight {
     bool flash = false;
     float size = 1.0f;
     bool rise = false;
+    bool engulf = false;
+    float life = 0.0f;
 };
+
+// Whether `object` (a spell's, dobjlist.bin's id) or its burst (the next
+// id) is drawn as a ball of plasma of ours: a ball, a burst of one, or a
+// fire engulfing a monster (render::FireEffects::drawBalls), by `lights`.
+[[nodiscard]] bool burnsAsPlasma(std::span<const ObjectLight> lights, std::uint16_t object);
 
 // How large a burst of a ball of `radius` is, `age` of its life gone (0 to
 // 1), swelling to `grow` times it: fast at first, slowing as it nears its

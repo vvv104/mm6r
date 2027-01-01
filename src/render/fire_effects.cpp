@@ -58,8 +58,22 @@ constexpr float kRockReach = 1.1f;
 // a little over its size above that middle, its sparks flung as far.
 constexpr float kRiseLift = 0.3f;
 constexpr float kRiseReach = 2.6f;
+// A fire engulfing a monster, in halves of its height about its middle: from
+// its feet to where it rises off over its head (the shader's ENGULF_LIFT,
+// ENGULF_TOP, ENGULF_OFF), as wide as the monster with a margin (half its
+// width against its half height, within a slim one's and a squat one's).
+constexpr float kEngulfLift = 0.3f;
+constexpr float kEngulfReach = 2.3f;
+constexpr float kEngulfWider = 1.5f;
+constexpr float kEngulfThinnest = 0.45f;
+constexpr float kEngulfWidest = 1.6f;
+// How the balls of plasma and the puffs of smoke are drawn: by their light
+// and how much they cover, hidden by what stands before them (FireEffects::warm
+// makes their pipelines with it).
+constexpr u64 kGlowState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA |
+                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
 // What the shader draws (u_ballBurst.y).
-enum class BallLook : std::uint8_t { Ball, Rock, Flame, Rise };
+enum class BallLook : std::uint8_t { Ball, Rock, Flame, Rise, Engulf };
 // Its own seconds kept small, for the precision of the noise: within a while
 // after which every drift of the noise has gone whole rounds of its 289
 // cells, so that nothing jumps.
@@ -194,8 +208,7 @@ void FireEffects::drawSmoke(const Camera& camera, std::span<const SmokePuff> puf
     const Vec3 forward = camera.forward();
     const Vec3 right = glm::normalize(camera.right());
     const Vec3 up = glm::normalize(glm::cross(right, forward));
-    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA |
-                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    constexpr u64 kState = kGlowState;
     // The farthest first, the nearer laid over them.
     std::vector<const SmokePuff*> order;
     for (const auto& puff : puffs) {
@@ -234,7 +247,7 @@ void FireEffects::drawSmoke(const Camera& camera, std::span<const SmokePuff> puf
         bgfx::setUniform(m_state->puffLook, look.data());
         bgfx::setUniform(m_state->puffEye, eye.data());
         bgfx::setState(kState);
-        render::submit(reflection ? kReflectionView : kWorldView, m_state->smoke);
+        render::submit(reflection ? kReflectionView : kWorldSmokeView, m_state->smoke);
     }
 }
 
@@ -243,8 +256,7 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
     const Vec3 forward = camera.forward();
     const Vec3 right = glm::normalize(camera.right());
     const Vec3 up = glm::normalize(glm::cross(right, forward));
-    constexpr u64 kState = BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA |
-                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA);
+    constexpr u64 kState = kGlowState;
     for (const auto& ball : balls) {
         if (ball.sector != 0 && !sectors.empty() &&
             (ball.sector >= sectors.size() || !sectors[ball.sector])) {
@@ -262,31 +274,36 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
             look = BallLook::Flame;
         } else if (!flying && ball.rise) {
             look = BallLook::Rise;
+        } else if (ball.engulf) {
+            look = BallLook::Engulf;
         }
         float reach = kBallReach;
+        float tail = ball.tail;
         Vec3 middle = ball.middle;
         if (look == BallLook::Rock || look == BallLook::Flame) {
             reach = kRockReach + ball.tail;
         } else if (look == BallLook::Rise) {
             reach = kRiseReach;
             middle.z += size * kRiseLift;
+        } else if (look == BallLook::Engulf) {
+            tail = std::clamp((ball.tail * kEngulfWider) + 0.1f, kEngulfThinnest, kEngulfWidest);
+            reach = kEngulfReach + (0.6f * tail);
+            middle.z += size * kEngulfLift;
         }
         const float radius = size * reach;
         const Vec3 toEye = camera.position - middle;
         const float distance = glm::length(toEye);
-        const bool inside = distance <= radius * 1.05f;
-        // A ball flying is not drawn with the eye in it; a burst is, over the
-        // whole view.
-        if (ball.radius <= 0.0f || (inside && ball.burst < 0.0f) ||
+        // Nothing is drawn with the eye in it, a burst neither (the user's
+        // choice: a monster's bolt bursting on the party, drawn over the whole
+        // view, cost the graphics card tens of milliseconds a frame); its
+        // light and its sound tell of it.
+        if (ball.radius <= 0.0f || distance <= radius * 1.05f ||
             bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
             continue;
         }
-        // Turned to the eye before the ball, so that it covers the ball seen;
-        // with the eye in it, just before the eye, wider than the view.
-        const float ahead = camera.nearPlane * 2.0f;
-        const Vec3 front =
-            inside ? camera.position + (forward * ahead) : middle + (toEye * (radius / distance));
-        const float half = inside ? ahead * std::tan(camera.fieldOfView / 2.0f) * 4.0f : radius;
+        // Turned to the eye before the ball, so that it covers the ball seen.
+        const Vec3 front = middle + (toEye * (radius / distance));
+        const float half = radius;
         bgfx::TransientVertexBuffer vertices{};
         bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
         auto* v = reinterpret_cast<Vertex*>(vertices.data);
@@ -303,7 +320,7 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
         const std::array<float, 4> eye{camera.position.x, camera.position.y, camera.position.z, own};
         const std::array<float, 4> burst{ball.burst, static_cast<float>(look), ball.flash ? 1.0f : 0.0f,
                                          reach};
-        const std::array<float, 4> way{ball.way.x, ball.way.y, ball.way.z, ball.tail};
+        const std::array<float, 4> way{ball.way.x, ball.way.y, ball.way.z, tail};
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);
         bgfx::setUniform(m_state->ballAt, at.data());
@@ -311,7 +328,27 @@ void FireEffects::drawBalls(const Camera& camera, std::span<const PlasmaBall> ba
         bgfx::setUniform(m_state->ballBurst, burst.data());
         bgfx::setUniform(m_state->ballWay, way.data());
         bgfx::setState(kState);
-        render::submit(reflection ? kReflectionView : kWorldView, m_state->ball);
+        render::submit(reflection ? kReflectionView : kWorldBallView, m_state->ball);
+    }
+}
+
+void FireEffects::warm(bool reflection) {
+    // A quad of no area with each program, drawn as they draw: nothing shows,
+    // but the driver makes their pipelines now.
+    for (const auto program : {m_state->ball, m_state->smoke}) {
+        if (bgfx::getAvailTransientVertexBuffer(4, m_state->layout) < 4) {
+            return;
+        }
+        bgfx::TransientVertexBuffer vertices{};
+        bgfx::allocTransientVertexBuffer(&vertices, 4, m_state->layout);
+        auto* v = reinterpret_cast<Vertex*>(vertices.data);
+        for (int i = 0; i < 4; ++i) {
+            v[i] = Vertex{.x = 0.0f, .y = 0.0f, .z = 0.0f};
+        }
+        bgfx::setVertexBuffer(0, &vertices);
+        bgfx::setIndexBuffer(m_state->quad);
+        bgfx::setState(kGlowState);
+        render::submit(reflection ? kReflectionView : kWorldFlameView, program);
     }
 }
 
@@ -410,7 +447,7 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
         bgfx::setUniform(m_state->sheet, sheet.data());
         bgfx::setUniform(m_state->floor, floor.data(), kFloorVectors);
         bgfx::setState(kState);
-        render::submit(reflection ? kReflectionView : kWorldView, m_state->program);
+        render::submit(reflection ? kReflectionView : kWorldFlameView, m_state->program);
     }
 }
 

@@ -7,7 +7,10 @@ $input v_world
 // torch's picture (u_fireBase.w map units each) about the middle of the
 // shaft's top (u_fireBase.xyz), z up: the flame's light added up as the ray
 // goes through it, a little of what is behind taken by it, the rag opaque.
-// Out: the light (premultiplied) and how much it covers.
+// Out: the light (premultiplied) and how much it covers, and as its depth
+// that of the first point where the ray meets the fire, not the quad's (it
+// stands before the fire, toward the eye): a wall between, a torch on its
+// far side, hides it.
 
 #include <bgfx_shader.sh>
 
@@ -44,6 +47,17 @@ vec4 fireMask(float column, float row)
 	}
 	vec2 uv = vec2((floor(column) + 0.5) / width, (floor(row) + 0.5) / height);
 	return texture2DLod(s_fireMask, uv, 0.0);
+}
+
+// The depth of the point `t` pixels along the ray from the eye.
+float fireDepth(vec3 dir, float t)
+{
+	vec4 clip = mul(u_viewProj, vec4(u_fireEye.xyz + dir * (t * u_fireBase.w), 1.0));
+	float depth = clip.z / clip.w;
+#if BGFX_SHADER_LANGUAGE_GLSL
+	depth = depth * 0.5 + 0.5;
+#endif
+	return clamp(depth, 0.0, 1.0);
 }
 
 // The lowest row of the pictures a flame may reach at a column of them;
@@ -118,9 +132,18 @@ void main()
 	// Each pixel's steps shifted by its own share of a step (interleaved
 	// gradient noise), so that a solid flame shows no rings of the steps.
 	float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+	// Where the ray first met the fire: the step before the one that first
+	// took some of what is behind.
+	float first = -1.0;
+	float at = enter;
 	for (int i = 0; i < FIRE_STEPS; ++i)
 	{
-		vec3 q = origin + dir * (enter + (float(i) + jitter) * stride);
+		if (first < 0.0 && through < 0.995)
+		{
+			first = at;
+		}
+		at = enter + (float(i) + jitter) * stride;
+		vec3 q = origin + dir * at;
 		float r = length(q.xy);
 		float h = q.z;
 		// The rag: thicker in its middle, as wound, rounded off at its top.
@@ -133,6 +156,7 @@ void main()
 			vec3 charred = vec3(0.07, 0.045, 0.03) * (0.6 + 0.8 * fireFbm2(q * 0.9));
 			vec3 rag = charred + glow * vec3(1.0, 0.35, 0.05) * 1.4;
 			gl_FragColor = vec4(light + rag * through, 1.0);
+			gl_FragDepth = fireDepth(dir, first < 0.0 ? at : first);
 			return;
 		}
 		// A flame in its original's shape (the user's design): the
@@ -345,4 +369,5 @@ void main()
 		}
 	}
 	gl_FragColor = vec4(light, 1.0 - through);
+	gl_FragDepth = fireDepth(dir, first < 0.0 ? at : first);
 }

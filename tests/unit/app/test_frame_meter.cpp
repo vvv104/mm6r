@@ -64,13 +64,17 @@ TEST_CASE("FrameMeter: the draw calls and the graphics card's time by its parts,
                                   .sunShadows = gpu / 8.0,
                                   .fireShadows = gpu / 4.0,
                                   .reflection = gpu / 8.0,
-                                  .world = gpu / 4.0,
+                                  .world = gpu / 8.0,
+                                  .sprites = gpu / 16.0,
+                                  .flames = gpu / 16.0,
+                                  .smoke = gpu / 32.0,
+                                  .balls = gpu / 32.0,
                                   .overlay = gpu / 4.0}};
     };
     CHECK_FALSE(meter.add(frame(0.2, 6000)));
     CHECK(meter.add(frame(0.1, 7001)));
     CHECK(meter.line() ==
           "4 fps  frame 250.0 ms (longest 250.0)  update 0.0 (steps 0.0: 0.0 a frame)  draw 0.0  "
-          "present 250.0  draws 6501  gpu 150.0 (sun 18.8, fires 37.5, mirror 18.8, world 37.5, "
-          "over 37.5)");
+          "present 250.0  draws 6501  gpu 150.0 (sun 18.8, fires 37.5, mirror 18.8, world 18.8, "
+          "sprites 9.4, flames 9.4, smoke 4.7, balls 4.7, over 37.5)");
 }

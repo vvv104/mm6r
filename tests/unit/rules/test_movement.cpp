@@ -56,6 +56,31 @@ TEST_CASE("parseMovement reads how far above an indoor floor the party stands") 
                     .ok());
 }
 
+TEST_CASE(
+    "parseMovement reads the exe's indoor fall: anew each of its frames under a height; fallHeightIndoors") {
+    const char* common = R"("speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5,
+        "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 640, "jumpSpeed": 400, "radius": 30, "height": 180,
+        "stepHeight": 20, "ceilingGive": 31, "steepRise": 512, "reach": 300, "fallHeight": 512,
+        "fallDamagePercent": 10, "steepestClimbDegrees": 60, "runsAllWays": true, "followsSlopesDown": false)";
+    const auto movement = parseMovement(std::string(R"({"movement": {)") + common +
+                                            R"(, "indoorFallFrames": 64, "indoorFallAnew": 33}})",
+                                        "a.json");
+    REQUIRE(movement.ok());
+    CHECK(movement.value().indoorFallFrames == doctest::Approx(64.0f));
+    CHECK(movement.value().indoorFallAnew == doctest::Approx(33.0f));
+    // A fall hurts indoors only if its last frame begins 33 or more over the
+    // floor: falling faster than 33 a frame, from (33 * 64)^2 / (2 * 640).
+    CHECK(mm6r::rules::fallHeightIndoors(movement.value()) == doctest::Approx(2112.0f * 2112.0f / 1280.0f));
+    // None in the file: as outdoors.
+    const auto plain = parseMovement(std::string(R"({"movement": {)") + common + "}}", "a.json");
+    REQUIRE(plain.ok());
+    CHECK(mm6r::rules::fallHeightIndoors(plain.value()) == doctest::Approx(512.0f));
+    // Only both together.
+    CHECK_FALSE(
+        parseMovement(std::string(R"({"movement": {)") + common + R"(, "indoorFallFrames": 64}})", "a.json")
+            .ok());
+}
+
 TEST_CASE("parseMovement reads the speed and the ceiling of flight, together") {
     const char* common = R"("speed": 700, "runFactor": 2, "backFactor": 1, "strafeFactor": 0.5,
         "turnRateDegrees": 90, "eyeHeight": 150, "gravity": 1000, "jumpSpeed": 400, "radius": 30, "height": 180,

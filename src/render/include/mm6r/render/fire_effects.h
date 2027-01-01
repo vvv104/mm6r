@@ -80,8 +80,11 @@ struct PlasmaBall {
     bool rock = false;
     Vec3 way{0.0f};
     float tail = 0.0f;
-    bool flash = false;            // a burst opening with a white flash
-    bool rise = false;             // a burst rising as a bush of flame, into sparks
+    bool flash = false; // a burst opening with a white flash
+    bool rise = false;  // a burst rising as a bush of flame, into sparks
+    // A fire engulfing a monster (its radius half the monster's height,
+    // `tail` the monster's radius against it, `burst` its age).
+    bool engulf = false;
     float trailFire = 1.0f / 3.0f; // the share of its smoke's life that burns
 };
 
@@ -123,6 +126,10 @@ public:
     // The puffs of smoke (shaders/smoke), the farthest first, as draw's fires.
     void drawSmoke(const Camera& camera, std::span<const SmokePuff> puffs, double seconds,
                    const std::vector<bool>& sectors, bool reflection = false);
+    // Draws nothing with the balls' and the smoke's shaders, as they draw,
+    // so that the driver makes their pipelines now: a second or so the first
+    // time on Direct3D 12, a fire spell's first cast stood still otherwise.
+    void warm(bool reflection = false);
 
 private:
     struct State;

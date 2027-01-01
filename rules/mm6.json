@@ -12,7 +12,7 @@
     "stepHeight": 32,
     "ceilingGive": 31, "indoorLift": 1,
     "steepRise": 512,
-    "reach": 512, "angleUnits": 2048, "lookStep": 25, "lookMost": 128, "freeLookMostDegrees": 45, "fallHeight": 512, "fallDamagePercent": 10, "steepestClimbDegrees": 50,
+    "reach": 512, "angleUnits": 2048, "lookStep": 25, "lookMost": 128, "freeLookMostDegrees": 45, "fallHeight": 512, "fallDamagePercent": 10, "indoorFallFrames": 64, "indoorFallAnew": 33, "steepestClimbDegrees": 50,
     "flyCeiling": 3000, "flyRunFactor": 4, "flySway": {"height": 4, "milliseconds": 2048}, "runsAllWays": false, "followsSlopesDown": false
   },
   "travel": {
