@@ -1910,11 +1910,11 @@ std::vector<std::size_t> World::monstersNear() const {
         // its sector to the party's (0x407720), or seen before; those in its
         // sector.
         const Vec3 lift(0.0f, 0.0f, kEyeLift);
-        std::optional<std::size_t> from;
-        if (monster.sector > 0) {
+        // The sector where it stands now (its record's is where it was
+        // made, not kept as it walks).
+        std::optional<std::size_t> from = m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt;
+        if (!from && monster.sector > 0) {
             from = monster.sector;
-        } else if (m_spawn && m_spawn->sectorOf) {
-            from = m_spawn->sectorOf(at);
         }
         const bool seen =
             (i < m_acts.size() && m_acts[i].woken) ||

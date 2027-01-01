@@ -4649,24 +4649,31 @@ TEST_CASE("World: in the Abandoned Temple the monsters go round the hanging lamp
     const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
     REQUIRE(catalog.ok());
     const auto& rules = mm6Ruleset();
-    // How many of those a lamp stands before come to the party beyond it.
+    // How many of those a lamp stands before come to the party beyond it,
+    // each alone in a world of its own (not held up by others woken before).
     const auto play = [&](bool ways) {
-        World world(maps.value(), rules.travel);
-        world.setMonsterSpawn(
-            {.rules = rules.spawn,
-             .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
-             .kinds = &catalog.value().monsterKinds(),
-             .list = &catalog.value().monsters(),
-             .sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
-                 const auto* map = world.indoor();
-                 return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
-             }});
-        auto acts = rules.monsterActs;
-        if (!ways) {
-            acts.ways.reset();
-        }
-        world.setMonsterActs(acts, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
-        REQUIRE(world.enterAtStart("d02.blv").ok());
+        const auto make = [&] {
+            auto made = std::make_unique<World>(maps.value(), rules.travel);
+            World* const raw = made.get();
+            made->setMonsterSpawn(
+                {.rules = rules.spawn,
+                 .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+                 .kinds = &catalog.value().monsterKinds(),
+                 .list = &catalog.value().monsters(),
+                 .sectorOf = [raw](Vec3 point) -> std::optional<std::size_t> {
+                     const auto* map = raw->indoor();
+                     return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+                 }});
+            auto acts = rules.monsterActs;
+            if (!ways) {
+                acts.ways.reset();
+            }
+            made->setMonsterActs(acts, [](std::uint16_t, mm6r::data::MonsterPose) { return 64; });
+            REQUIRE(made->enterAtStart("d02.blv").ok());
+            return made;
+        };
+        const auto first = make();
+        World& world = *first;
         std::pair<std::size_t, std::size_t> seen{0, 0}; // those tried, those that came
         std::set<std::size_t> tried;
         std::vector<Vec3> lamps;
@@ -4699,15 +4706,16 @@ TEST_CASE("World: in the Abandoned Temple the monsters go round the hanging lamp
                 beyond.z = *floor;
                 tried.insert(i);
                 ++seen.first;
-                auto placement = world.party();
+                const auto alone = make();
+                auto placement = alone->party();
                 placement.position = beyond;
                 float least = 1.0e9f;
                 for (int step = 0; step < 60 * 12; ++step) {
-                    world.placeParty(placement);
-                    REQUIRE(world.step({}, rules.movement, 1.0f / 60.0f).ok());
-                    least = std::min(least, glm::length(placeOf(world.monsters()[i]) - beyond));
+                    alone->placeParty(placement);
+                    REQUIRE(alone->step({}, rules.movement, 1.0f / 60.0f).ok());
+                    least = std::min(least, glm::length(placeOf(alone->monsters()[i]) - beyond));
                 }
-                seen.second += least < 320.0f + static_cast<float>(world.monsters()[i].radius) ? 1 : 0;
+                seen.second += least < 320.0f + static_cast<float>(alone->monsters()[i].radius) ? 1 : 0;
             }
         }
         return seen;
@@ -4716,7 +4724,6 @@ TEST_CASE("World: in the Abandoned Temple the monsters go round the hanging lamp
     const auto ours = play(true);
     MESSAGE("came ", ours.second, " of ", ours.first, " (without ways ", exe.second, " of ", exe.first, ")");
     CHECK(ours.first > 0);
-    // The rest stand behind those already at the party.
     CHECK(ours.second * 2 > ours.first);
     CHECK(ours.second > exe.second);
 }
