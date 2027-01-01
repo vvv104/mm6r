@@ -64,6 +64,9 @@ struct InGameCheck {
     static void press(InGame& game, std::size_t i) { game.pressCharacter(i); }
     static std::size_t framed(const InGame& game) { return game.framedCharacter(); }
     static std::size_t shown(const InGame& game) { return game.m_character; }
+    static std::string buildingHint(const InGame& game, const game::World::Building& building) {
+        return game.buildingHint(building);
+    }
     // The hint under the party bar's button of that command, a frame drawn.
     static std::string buttonHint(InGame& game, std::string_view command) {
         game.draw({640, 480});
@@ -1322,6 +1325,54 @@ TEST_CASE("game: the spellbook's button, not drawn for one with no school, has n
     const auto hint = InGameCheck::buttonHint(*check.game, "ui.spellbook");
     CAPTURE(hint);
     CHECK(hint.empty());
+}
+
+TEST_CASE("game: a dungeon's door is named in the dungeons' colour; Kriegspire's well, which leads into its "
+          "castle too but shows no picture, in white as any face" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    check.step();
+    // Every way into a dungeon of the maps outdoors, each as its hint names it.
+    std::vector<mm6r::game::World::Building> ways;
+    for (const char* map : {"outa1.odm", "outa2.odm", "outa3.odm", "outb1.odm", "outb2.odm", "outb3.odm",
+                            "outc1.odm", "outc2.odm", "outc3.odm", "outd1.odm", "outd2.odm", "outd3.odm",
+                            "oute1.odm", "oute2.odm", "oute3.odm"}) {
+        mm6r::game::World outdoors(maps.value(), r.travel);
+        REQUIRE(outdoors.enter(map, {}).ok());
+        for (const auto& place : outdoors.buildingPlaces()) {
+            for (auto& building : outdoors.buildingsAt(place.middle)) {
+                if (!building.map.empty()) {
+                    ways.push_back(std::move(building));
+                }
+            }
+        }
+    }
+    // A door shows a house's picture first; the well none.
+    const auto door = std::ranges::find_if(ways, [](const auto& way) { return way.house.has_value(); });
+    const auto well =
+        std::ranges::find_if(ways, [](const auto& way) { return !way.house && way.map == "CD3.Blv"; });
+    REQUIRE(door != ways.end());
+    REQUIRE(well != ways.end());
+    const auto doorHint = InGameCheck::buildingHint(*check.game, *door);
+    const auto wellHint = InGameCheck::buildingHint(*check.game, *well);
+    CAPTURE(doorHint);
+    CAPTURE(wellHint);
+    CHECK(doorHint != door->hint);
+    CHECK(wellHint == well->hint);
 }
 
 TEST_CASE("game: the party's death ends the turn-based mode, in either phase and on any map" *

@@ -2272,9 +2272,13 @@ u32 InGame::houseRing(std::uint32_t number) const {
 
 std::string InGame::buildingHint(const game::World::Building& building) const {
     constexpr u32 kJoin = 0xA8F0A0FF; // a guild's joining: as the guilds
-    std::string hint = houseColoured(clearedName(building.hint, building.map), building.house);
-    // A dungeon's entrance, also one shown as a house's picture first.
-    if (isDungeon(building.map)) {
+    // A dungeon's door, always shown as a house's picture first; a way in
+    // with no picture (Kriegspire's well, "Drink from Well.") is named as
+    // any face, in white (the user's design).
+    const bool door = isDungeon(building.map) && building.house.has_value();
+    std::string hint =
+        houseColoured(door ? clearedName(building.hint, building.map) : building.hint, building.house);
+    if (door) {
         return ui::coloured(hint, m_world.cleared(building.map) ? kCleared : kDungeon);
     }
     if (!building.house || !m_world.visited(*building.house)) {
