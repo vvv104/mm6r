@@ -170,7 +170,7 @@ struct FireKind {
     // left), down to its row; left of the first, no bound. The stones in
     // front of a pile, which it burns behind (the user's choice). Up to
     // kFloorSteps steps, their columns rising.
-    std::vector<std::pair<float, float>> floor;
+    std::vector<std::pair<float, float>> floor{};
     // With its top: the pictures under it kept frame by frame, their glow
     // changing as the original's (the user's choice for the cook pot), not
     // made steady (steadyWithoutFlame).
