@@ -764,6 +764,7 @@ void MapViewLoad::lightFires() {
              .row = row,
              .floor = [&kind] {
                  std::vector<Vec2> steps;
+                 steps.reserve(kind.floor.size());
                  for (const auto& [column, bottom] : kind.floor) {
                      steps.emplace_back(column, bottom);
                  }

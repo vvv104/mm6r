@@ -216,7 +216,7 @@ std::vector<bool> grownFlame(const core::Image& frame, float top) {
             for (int dx = -1; dx <= 1; ++dx) {
                 const auto nx = static_cast<std::int64_t>(x) + dx;
                 const auto ny = static_cast<std::int64_t>(y) + dy;
-                if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                if (nx < 0 || ny < 0 || nx >= std::int64_t{w} || ny >= std::int64_t{h}) {
                     continue;
                 }
                 const auto ux = static_cast<u32>(nx);
@@ -255,7 +255,7 @@ std::vector<core::Rgba8> glowBehind(const std::vector<bool>& burns, const std::v
                 for (int dx = -kReach; dx <= kReach; ++dx) {
                     const auto nx = static_cast<std::int64_t>(x) + dx;
                     const auto ny = static_cast<std::int64_t>(y) + dy;
-                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                    if (nx < 0 || ny < 0 || nx >= std::int64_t{w} || ny >= std::int64_t{h}) {
                         continue;
                     }
                     const auto i = (static_cast<std::size_t>(ny) * w) + static_cast<std::size_t>(nx);
@@ -320,7 +320,8 @@ std::vector<core::Image> framesWithoutFlame(std::span<const core::Image> frames,
     for (std::size_t f = 0; f < count; ++f) {
         for (std::size_t i = 0; i < std::size_t{w} * h; ++i) {
             const auto& c = frames[f].pixels()[i];
-            if (grown[f][i] || static_cast<float>(i / w) >= top || c.a == 0 || !flame(c)) {
+            const std::size_t row = i / w;
+            if (grown[f][i] || static_cast<float>(row) >= top || c.a == 0 || !flame(c)) {
                 continue;
             }
             grown[f][i] = std::ranges::any_of(
@@ -377,9 +378,9 @@ std::vector<core::Image> steadyRows(std::span<const core::Image> frames, u32 fro
             for (const auto& frame : frames) {
                 const auto& c = frame.at(x, y);
                 seen = seen && c.a != 0;
-                r += c.r;
-                g += c.g;
-                b += c.b;
+                r += static_cast<float>(c.r);
+                g += static_cast<float>(c.g);
+                b += static_cast<float>(c.b);
             }
             if (!seen) {
                 continue;

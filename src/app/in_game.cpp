@@ -5291,7 +5291,7 @@ void InGame::showGround() {
     }
     for (const auto& fire : m_engulfs) {
         const auto sector = indoor != nullptr ? render::findSector(indoor->geometry, fire.at).value_or(0) : 0;
-        const float age = static_cast<float>((m_mapSeconds - fire.born) / static_cast<double>(fire.life));
+        const auto age = static_cast<float>((m_mapSeconds - fire.born) / static_cast<double>(fire.life));
         objects.push_back({.position = fire.at,
                            .kind = fire.kind,
                            .sector = sector,

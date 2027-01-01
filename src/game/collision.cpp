@@ -373,9 +373,11 @@ std::optional<Collider::Ground> Collider::groundUnder(Vec3 point, float top) con
     if (face == nullptr) {
         return std::nullopt;
     }
-    return Ground{.height = *heightOver(face->points, face->normal, face->min, face->max, point),
-                  .normal = face->normal,
-                  .steep = face->steep};
+    const auto height = heightOver(face->points, face->normal, face->min, face->max, point);
+    if (!height) {
+        return std::nullopt;
+    }
+    return Ground{.height = *height, .normal = face->normal, .steep = face->steep};
 }
 
 std::uint16_t Collider::sectorUnder(Vec3 point, float top) const {
@@ -396,8 +398,12 @@ void Collider::sectorsOver(Vec3 feet, float radius, float top) const {
             }
             continue;
         }
+        const auto over = heightOver(face->points, face->normal, face->min, face->max, point);
+        if (!over) {
+            continue;
+        }
         m_over.push_back(face->sector);
-        const float floor = *heightOver(face->points, face->normal, face->min, face->max, point);
+        const float floor = *over;
         for (const Opening& opening : m_openings) {
             const auto z = heightOver(opening.points, opening.normal, opening.min, opening.max, point);
             if (z && *z >= floor && *z <= top) {

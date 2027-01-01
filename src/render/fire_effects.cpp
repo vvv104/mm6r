@@ -437,7 +437,7 @@ void FireEffects::draw(const Camera& camera, std::span<const Fire> fires, double
             mask = texture;
         }
         // How low it may go: its steps, the rest never reached.
-        std::array<float, 4 * kFloorVectors> floor{};
+        std::array<float, std::size_t{4} * kFloorVectors> floor{};
         for (std::size_t i = 0; i < floor.size() / 2; ++i) {
             const bool given = i < fire.floor.size();
             floor[2 * i] = given ? fire.floor[i].x : kNoColumn;

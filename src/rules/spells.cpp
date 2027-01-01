@@ -77,9 +77,13 @@ std::optional<std::vector<UserOfItem>> itemUses(const data::Item& item, std::spa
     if (const auto spell = bookSpell(item)) {
         for (const auto& character : characters) {
             const auto standing = bookStanding(character, rules, guilds, *spell);
-            uses.push_back(standing == BookStanding::Learnable    ? UserOfItem::Now
-                           : standing == BookStanding::NeedsSkill ? UserOfItem::OnceLearnt
-                                                                  : UserOfItem::Never);
+            UserOfItem use = UserOfItem::Never;
+            if (standing == BookStanding::Learnable) {
+                use = UserOfItem::Now;
+            } else if (standing == BookStanding::NeedsSkill) {
+                use = UserOfItem::OnceLearnt;
+            }
+            uses.push_back(use);
         }
         return uses;
     }
@@ -92,9 +96,13 @@ std::optional<std::vector<UserOfItem>> itemUses(const data::Item& item, std::spa
         return std::nullopt;
     }
     for (const auto& character : characters) {
-        uses.push_back(hasSkillFor(character, rules, item) ? UserOfItem::Now
-                       : canLearn(character, rules, key)   ? UserOfItem::OnceLearnt
-                                                           : UserOfItem::Never);
+        UserOfItem use = UserOfItem::Never;
+        if (hasSkillFor(character, rules, item)) {
+            use = UserOfItem::Now;
+        } else if (canLearn(character, rules, key)) {
+            use = UserOfItem::OnceLearnt;
+        }
+        uses.push_back(use);
     }
     return uses;
 }

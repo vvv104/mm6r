@@ -4894,10 +4894,11 @@ void World::takeInHand(const rules::CharacterItem& item) {
 }
 
 void World::emptyHand() {
-    if (!m_held || putHeldIntoChest()) {
+    const auto held = m_held;
+    if (!held || putHeldIntoChest()) {
         return;
     }
-    const auto item = *m_held;
+    const auto item = *held;
     const auto shape = m_itemShapes ? m_itemShapes(item.number) : std::nullopt;
     if (shape && putInFirstBag(item, *shape, 0).has_value()) {
         m_held.reset();
@@ -5304,10 +5305,13 @@ bool World::openChest(std::size_t chest) {
 }
 
 bool World::putHeldIntoChest() {
-    if (!m_held || !putIntoChest(*m_held)) {
+    if (!m_held) {
         return false;
     }
     const std::int64_t number = m_held->number;
+    if (!putIntoChest(*m_held)) {
+        return false;
+    }
     m_held.reset();
     logAction(Action::IntoChest, {{"item", number}});
     return true;
@@ -6989,10 +6993,13 @@ bool World::hire(Hireling hireling, std::int64_t price) {
 }
 
 void World::dismiss(std::size_t place) {
-    if (place < m_party.hirelings.size() && m_party.hirelings.at(place)) {
-        auto params = paramsOf(*m_party.hirelings.at(place));
-        m_party.hirelings.at(place).reset();
-        logAction(Action::Dismiss, std::move(params));
+    if (place < m_party.hirelings.size()) {
+        auto& hired = m_party.hirelings.at(place);
+        if (hired) {
+            auto params = paramsOf(*hired);
+            hired.reset();
+            logAction(Action::Dismiss, std::move(params));
+        }
     }
     if (m_hirelingTalk == place) {
         leaveHouse();
@@ -7656,10 +7663,13 @@ void World::seeFaces(const std::vector<bool>& onScreen) {
 }
 
 bool World::throwHeld(Vec3 eye, float yaw) {
-    if (!m_held || !throwItem(*m_held, eye, yaw)) {
+    if (!m_held) {
         return false;
     }
     const std::int64_t number = m_held->number;
+    if (!throwItem(*m_held, eye, yaw)) {
+        return false;
+    }
     m_held.reset();
     logAction(Action::Throw, {{"item", number}});
     return true;
