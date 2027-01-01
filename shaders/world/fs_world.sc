@@ -89,7 +89,8 @@ uniform vec4 u_shadowTexel;                 // a texel of each square in map uni
 // From the world to each square's texture and depth: frameShadowMtx (frame_data.sh).
 uniform vec4 u_shadowPoint;                 // xyz: a sprite's point, w: 1 to take its shadow
 uniform vec4 u_shade;                       // rgb: a sprite's tint in the shadow
-uniform vec4 u_clip;                        // x: 1 to draw nothing below the height y (the mirrored world)
+uniform vec4 u_clip;                        // x: 1 to draw nothing below the height y (the mirrored world),
+                                            // z: 1 to draw a face with a plane (v_face) only from its front
 uniform vec4 u_shore;                       // x: 1 if s_shore holds how far the land is, y: its full value in map
                                             // units, z: half the terrain's width, w: 1 drawing the ground
                                             // (red: the distance from the water's edge, seaward above 0.5)
@@ -348,6 +349,16 @@ void main()
 	if (u_clip.x > 0.5 && v_world.z < u_clip.y - 1.0)
 	{
 		discard;
+	}
+	// A face seen from behind its plane is not there (indoors): the eye is
+	// where the view's inverse takes the origin.
+	if (u_clip.z > 0.5 && dot(v_face.xyz, v_face.xyz) > 0.25)
+	{
+		vec3 eye = mul(u_invView, vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+		if (dot(v_face.xyz, eye - v_world) < 0.0)
+		{
+			discard;
+		}
 	}
 	// The water: its own colour under the waves, not its texture's pattern.
 	if (waterFace)

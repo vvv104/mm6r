@@ -1164,6 +1164,7 @@ void MapView::draw(const Camera& camera, IVec2 viewport, double seconds, float h
     light.eye = camera.position;
     light.waterSeconds = waterSeconds(seconds);
     light.stillWater = m_indoor.has_value();
+    light.frontOnly = m_indoor.has_value();
     // The balls' trails: a puff of smoke each third of a ball's radius of its
     // way, seen for kSmokeLife; the water stirred each 80 units.
     constexpr float kSmokeLife = 1.8f;

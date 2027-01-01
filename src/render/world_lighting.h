@@ -208,7 +208,8 @@ public:
         const std::array<float, 4> waterValues{waves ? 1.0f : (fountain ? 2.0f : (still ? 3.0f : 0.0f)),
                                                lighting.waterSeconds, wind.x, wind.y};
         bgfx::setUniform(m_water, waterValues.data());
-        const std::array<float, 4> clip{lighting.clip.x, lighting.clip.y, 0.0f, 0.0f};
+        const std::array<float, 4> clip{lighting.clip.x, lighting.clip.y, lighting.frontOnly ? 1.0f : 0.0f,
+                                        0.0f};
         bgfx::setUniform(m_clip, clip.data());
         const auto& mirror = lighting.reflection;
         const bool mirrored = (waves || still) && mirror.x > 0.5f && lighting.reflectionTexture != 0xFFFF;

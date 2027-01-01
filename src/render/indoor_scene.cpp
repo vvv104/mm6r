@@ -280,8 +280,10 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
         }
     }
 
-    // Face winding is not settled yet, so both sides are drawn. Batches come
-    // in layer order and a later one wins at equal depth (shores over water).
+    // Face winding is not settled yet, so no side is culled here; indoors the
+    // shader leaves out a face seen from behind its plane
+    // (IndoorLighting::frontOnly). Batches come in layer order and a later
+    // one wins at equal depth (shores over water).
     constexpr u64 kFaces = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
                            BGFX_STATE_DEPTH_TEST_LEQUAL | BGFX_STATE_MSAA;
     constexpr u64 kLines =

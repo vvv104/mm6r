@@ -86,6 +86,11 @@ struct IndoorLighting {
     u16 reflectionTexture = 0xFFFF;
     // Drawing that mirrored world: with x 1 nothing below the height y.
     Vec2 clip{0.0f};
+    // Each face of a map only from the side its plane's normal turns to, as
+    // the original shows it (an indoor map: a face of one room and another's
+    // back to back in one plane, the Stone Face of the Hall of the Fire Lord
+    // and the swamp wall behind it, no longer fight over the depth).
+    bool frontOnly = false;
     // How far the water lies from the land (assets::landDistance, a picture
     // of it over the terrain, `shoreTexture`): with x 1, y the distance a
     // full value stands for, z half the terrain's width (its red the
