@@ -328,9 +328,12 @@ public:
     // ground into the bag ("You found an item (%s)!"). Returns whether it
     // did either.
     bool act(Vec3 eye, Vec3 direction, float reach);
-    // What actNearest looks at: anything, or what lies on the ground only:
-    // the items and the dead (the key held, the user's design).
-    enum class Nearest : std::uint8_t { Anything, Lying };
+    // What actNearest looks at: anything; what lies on the ground only, the
+    // items and the dead; or the hidden only, the faces and decorations
+    // whose event names nothing (a hidden switch). The trigger takes what
+    // lies and the hidden so, the rest as the pointer names it (the user's
+    // design).
+    enum class Nearest : std::uint8_t { Anything, Lying, Hidden };
     // The room a thing takes on the screen: an upright column about
     // `centre`, `radius` across and `halfHeight` up and down.
     struct Extent {

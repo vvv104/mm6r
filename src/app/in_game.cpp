@@ -1144,6 +1144,29 @@ bool InGame::windowOverWorld() const {
            m_settingsOpen || m_loadOpen || m_world.openedChest() != nullptr;
 }
 
+bool InGame::actPointed() {
+    // The one of the street outlined (aimed at) talks, as the hint names it.
+    if (const auto aim = shownAim(); aim && m_world.streetPerson(*aim) != nullptr) {
+        return m_world.talkToStreet(*aim);
+    }
+    const Vec3 direction = pointed();
+    const auto world = m_world.pointed(m_camera.position, direction, m_movement.reach);
+    const auto sprite = m_view ? m_view->spriteAt(m_camera.position, direction) : std::nullopt;
+    const bool before = sprite && (sprite->distance < world.distance || world.monster);
+    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Monster) {
+        const auto monster = sprite->sprite->monster;
+        if (monster < m_world.monsters().size() && fallen(monster)) {
+            return searchMonster(monster);
+        }
+        return sprite->distance <= m_movement.reach && m_world.talkToStreet(monster);
+    }
+    if (before && sprite->sprite->kind == assets::SpritePlacement::Kind::Decoration) {
+        return m_world.actOnDecoration(sprite->sprite->decoration, sprite->distance, m_movement.reach,
+                                       m_camera.position);
+    }
+    return m_world.act(m_camera.position, direction, m_movement.reach);
+}
+
 std::size_t InGame::framedCharacter() const {
     if (const auto turn = m_world.turnOf()) {
         return *turn;
@@ -10939,8 +10962,16 @@ core::Result<void> InGame::update(float seconds) {
                                             .decorationPicture = lookUp(decorations),
                                             .searchDead = [this](std::size_t m) { return searchMonster(m); },
                                             .framed = shownAim()};
-        (void)m_world.actNearest(view, m_movement.reach,
-                                 triggered ? game::World::Nearest::Anything : game::World::Nearest::Lying);
+        // What lies on the ground, an item or a body, the nearest in the
+        // strip down the middle of the view (the exe's trigger), the key
+        // held too; at a press, what the pointer (the cross) names, its hint
+        // shown, else the nearest hidden thing that names nothing, a hidden
+        // switch, as the exe (the user's design: a chest or a barrel aside
+        // took the presses meant for a bed).
+        if (!m_world.actNearest(view, m_movement.reach, game::World::Nearest::Lying) && triggered &&
+            !actPointed()) {
+            (void)m_world.actNearest(view, m_movement.reach, game::World::Nearest::Hidden);
+        }
     }
     mark("trigger");
     if (m_controls.takeAttack(seconds) && !inside && !m_world.paused()) {

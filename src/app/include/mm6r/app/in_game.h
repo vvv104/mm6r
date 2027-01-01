@@ -1516,6 +1516,10 @@ private:
     // one (the window's while it is open); past the last while none is
     // ready.
     [[nodiscard]] std::size_t framedCharacter() const;
+    // The trigger on what the pointer (in free look, the cross) names: one
+    // of the street outlined talks, a body is searched, a decoration's or a
+    // face's event runs, an item is taken; never an attack. Whether it did.
+    bool actPointed();
     [[nodiscard]] std::string characterHint(const rules::Character& character) const;
     // Opens the book at `page`; at it already, closes it.
     void openBook(BookPage page);

@@ -4436,6 +4436,12 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
         if (depth <= 0.0f || depth > reach) {
             return;
         }
+        if (what == Nearest::Hidden) {
+            const auto hint = event != 0 ? eventHint(event) : std::nullopt;
+            if (event == 0 || (hint && !hint->empty())) {
+                return;
+            }
+        }
         if (!faceOff && !inView(view, centre, radius, halfHeight)) {
             return;
         }
@@ -4487,7 +4493,7 @@ bool World::actNearest(const TriggerView& view, float reach, Nearest what) {
             offer(middle, middle, static_cast<float>(monster.radius), half, Kind::Monster, m, 0);
         }
     }
-    if (what == Nearest::Anything) {
+    if (what != Nearest::Lying) {
         // The decorations with an event or with something in them.
         const auto decorations = decorationsHere();
         for (std::size_t d = 0; d < decorations.size(); ++d) {
