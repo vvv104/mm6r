@@ -283,6 +283,10 @@
     "clears": [1, 2, 3, 4, 13], "noHeal": [14, 15, 16],
     "divisors": [{"conditions": [10, 11], "by": 4}, {"conditions": [8, 9], "by": 3}, {"conditions": [6, 7], "by": 2}],
     "noSpellPoints": [5], "sleep": 2,
+    "encounter": {"tries": 100, "outdoors": {"from": 512, "spread": 1024, "clearOfModels": 256},
+                  "indoors": {"from": 256, "spread": 512, "floorReach": 1024},
+                  "notCounted": {"families": [40, 41, 44], "kindsPerFamily": 3},
+                  "minutes": {"from": 60, "spread": 6}, "text": 481, "sound": 227},
     "withoutRest": {"hour": 3, "weakFrom": 2, "weak": 1, "harmAbove": 3, "deadPercent": 5, "insanePercent": 10,
                     "dead": 14, "insane": 5}
   },

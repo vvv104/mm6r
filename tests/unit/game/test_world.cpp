@@ -4398,6 +4398,112 @@ Vec3 placeOf(const mm6r::data::DlvMonster& monster) {
 
 } // namespace
 
+TEST_CASE("World: an encounter while resting in a dungeon comes into the party's own room, on its floor" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    const auto sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+        const auto* map = world.indoor();
+        return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+    };
+    world.setRestRules(rules.rest);
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = sectorOf});
+    REQUIRE(world.enterAtStart("d01.blv").ok());
+    const auto* row = catalog.value().mapStats().find("d01.blv");
+    REQUIRE(row != nullptr);
+    REQUIRE(row->encounterPercent > 0);
+    const auto before = world.monsters().size();
+    bool came = false;
+    for (int i = 0; i < 1000 && !came; ++i) {
+        came = world.restEncounter();
+    }
+    REQUIRE(came);
+    const auto monsters = world.monsters();
+    REQUIRE(monsters.size() > before);
+    const auto& first = monsters[before];
+    const Vec3 at(static_cast<float>(first.position[0]), static_cast<float>(first.position[1]),
+                  static_cast<float>(first.position[2]));
+    const Vec3 party = world.party().position;
+    const float away = std::hypot(at.x - party.x, at.y - party.y);
+    CHECK(away >= 255.0f);
+    CHECK(away <= 768.0f);
+    CHECK(sectorOf(at + Vec3(0.0f, 0.0f, 1.0f)) == sectorOf(party + Vec3(0.0f, 0.0f, 1.0f)));
+    CHECK(std::abs(at.z - party.z) <= 1024.0f);
+}
+
+TEST_CASE(
+    "World: an encounter as Rest & Heal begins comes round the party, out of the buildings, as the exe") {
+    FakeMaps maps;
+    const auto list = mm6r::data::MonsterList::parse(
+        mm6r::test::monsterList({{.name = "ImpA", .standing = ""}, {.name = "ImpB", .standing = ""}}));
+    REQUIRE(list.ok());
+    const auto table = mm6r::data::TabTable::parse("1\tImpA\tLittle Imp\t1\t11\r\n"
+                                                   "2\tImpB\tBig Imp\t2\t22\r\n",
+                                                   "MONSTERS.TXT");
+    REQUIRE(table.ok());
+    const auto kinds = mm6r::data::MonsterTable::parse(table.value());
+    mm6r::data::MapStats::Map row;
+    row.encounterPercent = 100;
+    row.monsters[0] = {.percent = 100, .picture = "Imp", .difficulty = 1, .least = 2, .most = 2};
+    const auto& rules = mm6Ruleset();
+    const auto make = [&](bool monsterOnMap) {
+        maps.outdoorSpawns.clear();
+        if (monsterOnMap) {
+            maps.outdoorSpawns.push_back(
+                {.position = {6000, 6000, 0}, .radius = 0, .kind = 1, .index = 1, .attributes = 0});
+        }
+        auto world = std::make_unique<World>(maps, kTravel);
+        world->setRestRules(rules.rest);
+        world->setMonsterSpawn(
+            {.rules = rules.spawn,
+             .mapOf = [&row](std::string_view file) { return file == "oute3.odm" ? &row : nullptr; },
+             .kinds = &kinds,
+             .list = &list.value(),
+             .sectorOf = {}});
+        REQUIRE(world->enter("oute3.odm", {}).ok());
+        return world;
+    };
+
+    // Two come, the first 512 to 1535 away from the party.
+    {
+        const auto world = make(true);
+        REQUIRE(world->monsters().size() == 2);
+        CHECK(world->restEncounter());
+        const auto monsters = world->monsters();
+        REQUIRE(monsters.size() == 4);
+        CHECK(monsters[2].name == "Little Imp");
+        const float away = std::hypot(static_cast<float>(monsters[2].position[0]),
+                                      static_cast<float>(monsters[2].position[1]));
+        CHECK(away >= 511.0f);
+        CHECK(away <= 1536.0f);
+    }
+    // None with no monster of the map standing.
+    CHECK_FALSE(make(false)->restEncounter());
+    // None where the map's percent is 0.
+    row.encounterPercent = 0;
+    CHECK_FALSE(make(true)->restEncounter());
+    row.encounterPercent = 100;
+    // None inside a building: one round the party reaches past every place.
+    mm6r::data::OdmModel hall;
+    hall.center = {0, 0, 0};
+    hall.radius = 2000;
+    maps.models = {hall};
+    {
+        const auto world = make(true);
+        CHECK_FALSE(world->restEncounter());
+        CHECK(world->monsters().size() == 2);
+    }
+}
+
 TEST_CASE("game: the guard of a castle's door greets, lets in and, at Ironfist, sees off, as the exe" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());

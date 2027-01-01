@@ -62,6 +62,35 @@ struct RestRules {
     std::vector<std::size_t> noSpellPoints;
     // Asleep while resting.
     std::size_t sleep = 0;
+    // An encounter as Rest & Heal begins (read from the exe, 0x42c6f7): one
+    // in 100 under the map's MapStats.txt percent, one of its three
+    // monsters by their shares comes as a spawn point makes it, at a place
+    // `tries` times rolled round the party: `from` + a roll below `spread`
+    // away, outdoors out of every building by its radius and `clearOfModels`
+    // (the exe's own test is the other way round: deviations), indoors in
+    // the party's sector on a floor within `floorReach` of its height. None
+    // comes with no monster of the map standing that counts (not dying, dead
+    // or gone, not turned to stone or paralysed, not of the `notCounted`
+    // families of `kindsPerFamily` kinds each). Then the rest is over: one of
+    // the four wakes, `minutesFrom` and a roll below `minutesSpread` pass, no
+    // food is taken, nothing is healed; the status line says GLOBAL.TXT
+    // `text` and the sound `sound` plays.
+    struct Encounter {
+        int tries = 0;
+        int outdoorsFrom = 0;
+        int outdoorsSpread = 0;
+        int clearOfModels = 0;
+        int indoorsFrom = 0;
+        int indoorsSpread = 0;
+        int floorReach = 0;
+        std::vector<int> notCounted;
+        int kindsPerFamily = 1;
+        int minutesFrom = 0;
+        int minutesSpread = 1;
+        std::size_t text = 0;
+        std::uint32_t sound = 0;
+    };
+    Encounter encounter;
     // Not resting: each day at `missedHour` the count of days without rest
     // grows; from `weakFrom` on everyone gets `weak` and a food is eaten (with
     // none, hit points / (days + 1) + 1); above `harmAbove`, besides, the

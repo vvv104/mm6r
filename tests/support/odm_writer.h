@@ -97,10 +97,10 @@ inline std::vector<std::byte> writeOdm(const data::OdmMap& map) {
         for (const auto v : model.unknown94) {
             out.put(v);
         }
-        for (const auto v : model.unknownAC) {
+        for (const auto v : model.center) {
             out.put(v);
         }
-        out.put(model.unknownB8);
+        out.put(model.radius);
     }
     for (const auto& model : map.models) {
         for (const auto& vertex : model.vertices) {

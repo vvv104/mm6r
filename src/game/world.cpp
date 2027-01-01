@@ -6935,6 +6935,86 @@ bool World::hostileNear() const {
     return false;
 }
 
+bool World::restEncounter() {
+    // Read from the exe: the roll 0x42c6f7-0x42c764, the monster test
+    // 0x454bd0 with 0x409170, the places 0x454c60 (outdoors) and 0x454e0e
+    // (indoors), the monsters as a spawn point makes them (0x455910).
+    auto* here = monstersHere();
+    const auto* row = m_spawn && m_spawn->mapOf ? m_spawn->mapOf(m_file) : nullptr;
+    if (!m_rest || here == nullptr || row == nullptr) {
+        return false;
+    }
+    const auto& rules = m_rest->encounter;
+    constexpr std::size_t kPercent = 100;
+    if (static_cast<int>(roll(kPercent)) + 1 > row->encounterPercent) {
+        return false;
+    }
+    const auto share = static_cast<int>(roll(kPercent)) + 1;
+    int index = 3;
+    if (share <= row->monsters[0].percent) {
+        index = 1;
+    } else if (share <= row->monsters[0].percent + row->monsters[1].percent) {
+        index = 2;
+    }
+    // A monster of the map standing that counts, not of the peasants.
+    bool standing = false;
+    for (std::size_t i = 0; i < here->size() && i < m_acts.size() && !standing; ++i) {
+        const auto& monster = (*here)[i];
+        const auto state = m_acts[i].state;
+        const int family = (static_cast<int>(monster.kind) - 1) / rules.kindsPerFamily;
+        standing = !m_goneMonsters.contains(i) && state != MonsterState::Removed &&
+                   state != MonsterState::Dead && state != MonsterState::Dying && !spellOn(i, "stone") &&
+                   !spellOn(i, "paralyze") &&
+                   std::ranges::find(rules.notCounted, family) == rules.notCounted.end();
+    }
+    if (!standing) {
+        return false;
+    }
+    const auto* map = indoor();
+    const auto* land = outdoor();
+    const Vec3 party = m_body.placement.position;
+    const auto partySector = map != nullptr && m_spawn->sectorOf ? m_spawn->sectorOf(party) : std::nullopt;
+    const auto angleUnits = std::max(m_spawn->rules.angleUnits, 1);
+    std::optional<Vec3> place;
+    for (int t = 0; t < rules.tries && !place; ++t) {
+        const int from = map != nullptr ? rules.indoorsFrom : rules.outdoorsFrom;
+        const int spread = map != nullptr ? rules.indoorsSpread : rules.outdoorsSpread;
+        const float away =
+            static_cast<float>(from + static_cast<int>(roll(static_cast<std::size_t>(spread))));
+        const float angle = static_cast<float>(roll(static_cast<std::size_t>(angleUnits))) * 2.0f *
+                            std::numbers::pi_v<float> / static_cast<float>(angleUnits);
+        Vec3 at = party + Vec3(away * std::cos(angle), away * std::sin(angle), 0.0f);
+        if (land != nullptr) {
+            // Out of every building by its radius and more (the exe takes
+            // only a place within one: deviations).
+            const bool inside = std::ranges::any_of(land->geometry.models, [&](const data::OdmModel& model) {
+                return std::hypot(at.x - static_cast<float>(model.center[0]),
+                                  at.y - static_cast<float>(model.center[1])) <
+                       static_cast<float>(model.radius + rules.clearOfModels);
+            });
+            if (!inside) {
+                at.z = terrainHeight(land->geometry, at);
+                place = at;
+            }
+        } else if (map != nullptr && partySector &&
+                   m_spawn->sectorOf(at + Vec3(0.0f, 0.0f, 1.0f)) == partySector) {
+            const float reach = static_cast<float>(rules.floorReach);
+            if (const auto floor = m_collider.floorUnder(at, party.z + reach);
+                floor && std::abs(*floor - party.z) <= reach) {
+                at.z = *floor;
+                place = at;
+            }
+        }
+    }
+    if (!place) {
+        return false;
+    }
+    // No room for them on the map, no encounter (the exe says it all the same).
+    const auto before = here->size();
+    summonMonsters(index, 0, *place);
+    return monstersHere()->size() > before;
+}
+
 int World::restFood() const {
     if (!m_rest) {
         return 0;

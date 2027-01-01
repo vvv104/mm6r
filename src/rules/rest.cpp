@@ -147,6 +147,19 @@ Result<RestRules> parseRestRules(std::string_view json, std::string_view source)
     } else {
         missing = missing.empty() ? "/divisors" : missing;
     }
+    integer("/encounter/tries", out.encounter.tries);
+    integer("/encounter/outdoors/from", out.encounter.outdoorsFrom);
+    integer("/encounter/outdoors/spread", out.encounter.outdoorsSpread);
+    integer("/encounter/outdoors/clearOfModels", out.encounter.clearOfModels);
+    integer("/encounter/indoors/from", out.encounter.indoorsFrom);
+    integer("/encounter/indoors/spread", out.encounter.indoorsSpread);
+    integer("/encounter/indoors/floorReach", out.encounter.floorReach);
+    list("/encounter/notCounted/families", out.encounter.notCounted);
+    integer("/encounter/notCounted/kindsPerFamily", out.encounter.kindsPerFamily);
+    integer("/encounter/minutes/from", out.encounter.minutesFrom);
+    integer("/encounter/minutes/spread", out.encounter.minutesSpread);
+    integer("/encounter/text", out.encounter.text);
+    integer("/encounter/sound", out.encounter.sound);
     integer("/withoutRest/hour", out.missedHour);
     integer("/withoutRest/weakFrom", out.weakFrom);
     integer("/withoutRest/weak", out.weak);
@@ -161,7 +174,9 @@ Result<RestRules> parseRestRules(std::string_view json, std::string_view source)
     }
     if (out.minutesPerFrame <= 0 || out.framesPerSecond <= 0 || out.healMinutes <= 0 || out.leastFood < 0 ||
         out.weak >= kConditions || out.dead >= kConditions || out.insane >= kConditions ||
-        out.sleep >= kConditions) {
+        out.sleep >= kConditions || out.encounter.tries <= 0 || out.encounter.outdoorsSpread <= 0 ||
+        out.encounter.indoorsSpread <= 0 || out.encounter.kindsPerFamily <= 0 ||
+        out.encounter.minutesSpread <= 0) {
         return makeError("positive minutes and conditions are required", std::format("{}: rest", source));
     }
     return out;

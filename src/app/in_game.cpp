@@ -1540,7 +1540,7 @@ std::string InGame::windowTip() const {
         if (const auto* button = ui::buttonAt(m_quickReferencePlaced, m_pointer)) {
             command = button->node->command;
         }
-    } else if (m_rest != Rest::Closed) {
+    } else if (m_rest != Rest::Closed && !m_restInView) {
         if (const auto* button = ui::buttonAt(m_restPlaced, m_pointer)) {
             command = button->node->command;
         }
@@ -4735,9 +4735,13 @@ void InGame::restCommand(std::string_view command) {
             say(kNoFoodText);
             return;
         }
-        // Asleep, the food taken, the heal at once, asleep again; then the
-        // hours pass (the exe's order). The encounters wait for the monsters (M8).
+        // Asleep, an encounter rolled, else the food taken, the heal at once,
+        // asleep again; then the hours pass (the exe's order).
         sleepParty(true);
+        if (m_world.restEncounter()) {
+            encounterOnRest();
+            return;
+        }
         const auto food = party.food;
         party.food = std::max(party.food - m_restFood, 0);
         m_world.logAction(game::Action::Rest,
@@ -4745,6 +4749,7 @@ void InGame::restCommand(std::string_view command) {
         m_world.logAction(game::Action::Food,
                           {{"amount", std::int64_t{party.food - food}}, {"source", std::string("rest")}});
         beginHealing(m_restRules.healMinutes);
+        m_restInView = m_world.house() == nullptr;
     } else if (command == "rest.dawn" || command == "rest.hour" || command == "rest.minutes") {
         if (m_rest == Rest::Healing) {
             say(kAlreadyText);
@@ -4754,6 +4759,7 @@ void InGame::restCommand(std::string_view command) {
         m_rest = Rest::Waiting;
         if (command == "rest.dawn") {
             m_restMinutes = rules::minutesToDawn(m_restRules, date.hour, date.minute);
+            m_restInView = m_world.house() == nullptr;
         } else {
             m_restMinutes = command == "rest.hour" ? m_restRules.hourWait : m_restRules.minutesWait;
         }
@@ -4806,17 +4812,56 @@ void InGame::stepRestFrame() {
     m_world.logIfChanged(game::Action::Woke);
     m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
     m_restMinutes = 0;
-    // Rest & Heal closes the window; a wait leaves it open.
-    m_rest = m_rest == Rest::Healing ? Rest::Closed : Rest::Idle;
-    if (m_rest == Rest::Closed) {
+    // Rest & Heal closes the window; a wait leaves it open, but in view.
+    const bool healed = m_rest == Rest::Healing;
+    const bool inView = std::exchange(m_restInView, false);
+    m_rest = healed || inView ? Rest::Closed : Rest::Idle;
+    if (healed) {
         m_world.slept();
+    }
+    if (m_rest == Rest::Closed) {
         leaveRoom();
     }
+}
+
+void InGame::encounterOnRest() {
+    auto& characters = m_world.roster().characters;
+    const auto& encounter = m_restRules.encounter;
+    if (!characters.empty()) {
+        characters.at(core::below(m_faceRandom, characters.size())).conditions.at(m_restRules.sleep) = 0;
+    }
+    const int minutes =
+        encounter.minutesFrom +
+        static_cast<int>(core::below(m_faceRandom, static_cast<std::size_t>(encounter.minutesSpread)));
+    m_world.wait(static_cast<std::uint64_t>(minutes));
+    m_world.logAction(game::Action::Rest,
+                      {{"minutes", std::int64_t{minutes}}, {"encounter", std::int64_t{1}}});
+    m_world.logIfChanged(game::Action::Woke);
+    m_rest = Rest::Closed;
+    m_restMinutes = 0;
+    leaveRoom();
+    m_message = std::string(m_maps->text().at(encounter.text));
+    m_messageSeconds = kMessageSeconds;
+    playSound(encounter.sound);
 }
 
 bool InGame::handleRest(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
+    // Resting in view, nothing stops it and only the head turns (the user's
+    // design): the turning and looking keys, free look and its mouse.
+    if (m_restInView) {
+        const auto& keys = m_controls.keys();
+        bool down = false;
+        const bool looking = event.type == Type::MouseMoved || keys.turnLeft.changedBy(event, down) ||
+                             keys.turnRight.changedBy(event, down) || keys.lookUp.changedBy(event, down) ||
+                             keys.lookDown.changedBy(event, down) || keys.centerView.changedBy(event, down) ||
+                             keys.freeLook.changedBy(event, down);
+        if (looking) {
+            m_controls.handle(event);
+        }
+        return true;
+    }
     if (event.type == Type::KeyDown) {
         // The buttons' keys (the exe's); Escape as Exit (open-questions.md).
         switch (event.key) {
@@ -10050,7 +10095,7 @@ Vec3 InGame::pointed() const {
 bool InGame::relativeMouse() const {
     return m_controls.freeLook() && !m_title && !m_creation && !m_movie && !m_endingScreens &&
            m_startMap.empty() && !changingMap() && !m_characterOpen && !m_bookOpen &&
-           m_rest == Rest::Closed && !m_quickReferenceOpen && !m_menu && !m_settingsOpen &&
+           (m_rest == Rest::Closed || m_restInView) && !m_quickReferenceOpen && !m_menu && !m_settingsOpen &&
            m_world.house() == nullptr && m_world.openedChest() == nullptr && !m_pick && !m_loadOpen;
 }
 
@@ -10775,10 +10820,16 @@ core::Result<void> InGame::update(float seconds) {
         m_glimmered = std::pair(party.food, party.gold);
         m_panelGlow->step(seconds);
     }
-    // The mouse turns the party at once and tilts the view.
+    // The mouse turns the party at once and tilts the view; resting in view,
+    // the world stands, and the turning keys turn it here (the user's design).
     const Vec2 look = m_controls.takeLook();
     game::Placement turned = m_world.party();
     turned.yaw += look.x;
+    if (m_restInView) {
+        const auto keys = m_controls.motion();
+        const float running = keys.run ? m_movement.runFactor : 1.0f;
+        turned.yaw += std::clamp(keys.turn, -1.0f, 1.0f) * m_movement.turnRate * running * seconds;
+    }
     m_world.placeParty(turned);
     m_previous.yaw += look.x;
     // No further up or down than the limit of free look (the user's: sprites
@@ -11809,7 +11860,7 @@ void InGame::draw(IVec2 viewport, IVec2 origin) {
     // The rest window and the Quick Reference over the world, under the party.
     // The clock stays over the rest window, a tavern's room too: its hands
     // run as the time passes.
-    if (m_rest != Rest::Closed) {
+    if (m_rest != Rest::Closed && !m_restInView) {
         drawRest(viewport);
         if (m_world.house() != nullptr) {
             drawClock(viewport);

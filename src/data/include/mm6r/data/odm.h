@@ -25,7 +25,7 @@ namespace mm6r::data {
 //     name, then 31 x i32: +0x40, vertex count (+0x44), run-time pointer,
 //     face count (+0x4C), +0x50, 2 run-time pointers, BSP node count (+0x5C),
 //     run-time pointer, +0x64, +0x68, +0x6C, position 3 x i32 (+0x70),
-//     6 x i32 (+0x7C), 6 x i32 (+0x94), 3 x i32 (+0xAC), +0xB8
+//     6 x i32 (+0x7C), 6 x i32 (+0x94), centre 3 x i32 (+0xAC), radius (+0xB8)
 //   per model: vertices (3 x i32), faces (308 bytes each), u16 per face
 //     (run time), BSP nodes (8 bytes each), char[10] texture per face
 //   u32 count, decorations (as in *.blv)
@@ -93,8 +93,10 @@ struct OdmModel {
     std::array<std::int32_t, 3> position{};
     std::array<std::int32_t, 6> unknown7C{};
     std::array<std::int32_t, 6> unknown94{};
-    std::array<std::int32_t, 3> unknownAC{};
-    std::int32_t unknownB8 = 0;
+    // The centre of the model and its radius round it (read from the exe,
+    // 0x454d84, where an encounter may come: rules::RestRules::Encounter).
+    std::array<std::int32_t, 3> center{};
+    std::int32_t radius = 0;
     std::vector<std::array<std::int32_t, 3>> vertices;
     std::vector<OdmFace> faces;
     std::vector<BlvBspNode> bspNodes;

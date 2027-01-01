@@ -149,10 +149,10 @@ Result<OdmMap> parseOdm(std::span<const std::byte> bytes, const std::string& sou
         for (auto& v : model.unknown94) {
             v = in.get<std::int32_t>();
         }
-        for (auto& v : model.unknownAC) {
+        for (auto& v : model.center) {
             v = in.get<std::int32_t>();
         }
-        model.unknownB8 = in.get<std::int32_t>();
+        model.radius = in.get<std::int32_t>();
         counts.push_back({vertices, faces, nodes});
     }
     for (std::size_t m = 0; m < map.models.size() && !in.failed(); ++m) {

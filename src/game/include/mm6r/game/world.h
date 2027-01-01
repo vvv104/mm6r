@@ -232,6 +232,11 @@ public:
     // A hostile monster within the rules' radius (outdoors or indoors) of
     // the party, by the exe's approximate length; no line of sight.
     [[nodiscard]] bool hostileNear() const;
+    // Rest & Heal pressed: an encounter may come (rules::RestRules::Encounter,
+    // read from the exe, 0x42c6f7): true when monsters of the map's
+    // MapStats.txt row came round the party; the rest is then the caller's
+    // to end.
+    [[nodiscard]] bool restEncounter();
     // The party yells (read from the exe): those not hostile within the
     // rules' reach that can move run from it; none while the fight is in turns.
     void yell();
