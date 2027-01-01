@@ -132,7 +132,7 @@ Notation: `[ ]` — not done, `[x]` — done. Document references are in parenth
 - [x] Sound, music, video clips (08; the music from the game folder's `Music`, as the GrayFace patch has it)
 - [ ] Binaural sound for headphones (HRTF): a sound heard behind, above and below as it is (the user's request; a dependency or our own over an open HRTF set, its license checked first; 08)
 - [x] Left from M8, small and mostly for the eye (coverage.md): the spell's picture over the portraits, the portrait animation of a monster's special attack, Armageddon's rocks, Meteor Shower and Starburst bouncing off monsters (all as the exe, 08)
-- [ ] Main menu, settings, key bindings
+- [x] Main menu, settings, key bindings (the title screens, the game menu, the settings window; the keys in `mm6.ini`, a window to bind them in M10; 06)
 - [x] The settings in the section `[mm6r]` of the game's own `mm6.ini`, shared with the original, each with its comment, in place of `mm6r-display.json` and `ui/controls.json`; mm6r.exe in the game's folder, its own files in `mm6r\`, a zip for the beta (`scripts/package.py`) (ADR-0017)
 - [ ] Playthrough of the whole game (console cheats allowed to speed it up) — the list of found discrepancies with the original is closed or entered in open-questions
 
