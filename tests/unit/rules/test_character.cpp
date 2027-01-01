@@ -150,6 +150,29 @@ TEST_CASE("collectEffects: attack, damage and armor class of what is held and wo
     CHECK(e.baseArmorClass == e.armorClass);
 }
 
+TEST_CASE("the window's damage is of both hands' weapons, the skill and Might once, as the exe") {
+    const auto rules = mm6Rules();
+    const auto items = testItems();
+    auto both = paladin(rules, {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::OffHand, 1}});
+    learn(rules, both, "sword", 3, Mastery::Basic);
+    const auto e = collectEffects(rules, items, both, kYear);
+    // The blade's 3d3 + 2 in each hand.
+    CHECK(e.damage.minimum == (3 + 2) * 2);
+    CHECK(e.damage.maximum == (9 + 2) * 2);
+    const auto parts =
+        mm6r::rules::modifiersOf(rules, items, both, kYear, {}, mm6r::rules::ModifiedValue::Damage);
+    const auto left = std::ranges::find_if(parts, [](const auto& part) {
+        return part.source == mm6r::rules::Modifier::Source::Item && part.slot == EquipmentSlot::OffHand;
+    });
+    REQUIRE(left != parts.end());
+    CHECK(left->amount == 3 + 2);
+    CHECK(left->amountMax == 9 + 2);
+    // A shield in the other hand adds nothing.
+    auto shielded = paladin(rules, {{EquipmentSlot::MainHand, 1}, {EquipmentSlot::OffHand, 5}});
+    learn(rules, shielded, "sword", 3, Mastery::Basic);
+    CHECK(collectEffects(rules, items, shielded, kYear).damage.minimum == 3 + 2);
+}
+
 TEST_CASE("meleeDamage rolls the dice of both hands with their bonuses, as the exe") {
     const auto rules = mm6Rules();
     auto c = paladin(rules, {{EquipmentSlot::MainHand, 1}});

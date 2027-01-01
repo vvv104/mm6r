@@ -226,6 +226,23 @@ ItemBonuses bonusesOf(const ItemBonusRules& rules, const Character& character) {
     return out;
 }
 
+// The dice and bonus of the weapon held in the other hand (read from the
+// exe, 0x483469: a weapon of its ITEMS.TXT, not broken); nullopt for none or
+// a shield.
+std::optional<DamageRange> leftHandDamage(const data::ItemTable& items, const Character& character) {
+    const auto weapon = wornIn(items, character, EquipmentSlot::OffHand);
+    if (weapon.kind == nullptr) {
+        return std::nullopt;
+    }
+    const auto use = useOf(*weapon.kind);
+    if (use != ItemUse::Melee && use != ItemUse::MeleeOneOrTwoHands) {
+        return std::nullopt;
+    }
+    const auto dice = diceOf(weapon.kind->mod1);
+    return DamageRange{.minimum = dice.count + weapon.kind->mod2,
+                       .maximum = (dice.count * dice.sides) + weapon.kind->mod2};
+}
+
 // The resistances to the four elements come first (fire, cold,
 // electricity, poison), magic after them.
 constexpr std::size_t kElements = 4;
@@ -291,7 +308,8 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
                                                 bonuses.spellPoints);
     }
 
-    // Melee: the weapon in the main hand, or none.
+    // Melee: the weapon in the main hand, or none, and the other hand's
+    // dice and bonus (read from the exe, 0x483409 and 0x4834c7).
     const auto weapon = wornIn(items, character, EquipmentSlot::MainHand);
     const auto weaponUse = weapon.kind != nullptr ? useOf(*weapon.kind) : ItemUse::Other;
     const bool armed = weaponUse == ItemUse::Melee || weaponUse == ItemUse::MeleeOneOrTwoHands;
@@ -314,6 +332,10 @@ EffectSummary collectEffects(const CharacterRules& rules, const data::ItemTable&
     } else {
         const auto might = effect(Statistic::Might);
         out.damage = bounded(rules, {.minimum = might, .maximum = might});
+    }
+    if (const auto left = leftHandDamage(items, character)) {
+        out.damage = bounded(rules, {.minimum = out.damage.minimum + left->minimum,
+                                     .maximum = out.damage.maximum + left->maximum});
     }
     // Bless to the attack (hand to hand and with missiles), Heroism to the
     // damage hand to hand (read from the exe).
@@ -664,6 +686,12 @@ std::vector<Modifier> modifiersOf(const CharacterRules& rules, const data::ItemT
             if (armed) {
                 weaponParts(rules, items, character, year, effects, party, EquipmentSlot::MainHand, true,
                             out);
+                if (const auto left = leftHandDamage(items, character)) {
+                    addPart(out, {.source = Source::Item,
+                                  .slot = EquipmentSlot::OffHand,
+                                  .amount = left->minimum,
+                                  .amountMax = left->maximum});
+                }
             } else {
                 statisticParts(rules, character, year, party, effects, Statistic::Might, 0, out);
                 addPart(out, {.source = Source::Spell,
