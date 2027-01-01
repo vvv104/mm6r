@@ -95,6 +95,7 @@ Format: question · what it affects · how to find out · status. A closed quest
 | The distance band of a shot's hit roll: the exe fills the object's band (+0x54, read by FUN_00421cb0 as 2 or 3 for a harder roll) with the low byte of the distance at the launch (FUN_004046f0), so a harder roll comes at random in about 2 of 256 shots; taken: as the exe (the user's decision). What the bands were meant to be (MM7 counts them by distance) is open | 08 |
 | Death Blossom's radius: its description gives Expert a larger and Master the largest radius, but the exe bursts its object (4090) in the same branch as Fireball and Dragon Breath, writing 512 whatever the mastery, and its bursts use it unscaled; taken: 512 at every mastery, as there is no number to follow the description with | 08 — cast Death Blossom at Normal and at Master in the original at a group of monsters and compare how far it strikes |
 | Lloyd's Beacon in an original save (read since M9, 03): +0x18 of a beacon is not known and kept as it was; its pitch is written back, but our recall faces the yaw only | 08 |
+| How the original chooses between clickable faces lying in one plane (a lever on a wall, a door in it): not found in the exe; taken: the face turned to the eye, then the one with an event (issue 50) | 08 |
 
 ## Enhanced mode (resolved in M12, recorded as ADRs)
 
