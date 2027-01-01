@@ -1375,6 +1375,52 @@ TEST_CASE("game: a dungeon's door is named in the dungeons' colour; Kriegspire's
     CHECK(wellHint == well->hint);
 }
 
+TEST_CASE("game: one of the street talked to turns to face the party (issue 93)" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    REQUIRE(world.travel("oute2.odm", 0, std::nullopt).ok());
+    check.arrives();
+    const auto party = world.party().position;
+    // The way to the party from monster `i`, of 2048 to a turn.
+    const auto facing = [&](std::size_t i) {
+        const auto& monster = world.monsters()[i];
+        const float angle = std::atan2(party.y - static_cast<float>(monster.position[1]),
+                                       party.x - static_cast<float>(monster.position[0]));
+        return static_cast<std::uint16_t>(
+            static_cast<int>(std::lround(angle * 1024.0f / std::numbers::pi_v<float>)) & 2047);
+    };
+    // One of the street not looking at the party.
+    // (On coming to the map all stand facing it: their walks turn them.)
+    std::optional<std::size_t> someone;
+    for (int wait = 0; wait < 200 && !someone; ++wait) {
+        check.step();
+        for (std::size_t i = 0; i < world.monsters().size() && !someone; ++i) {
+            if (world.streetPerson(i) != nullptr && world.monsters()[i].yaw != facing(i)) {
+                someone = i;
+            }
+        }
+    }
+    REQUIRE(someone);
+    REQUIRE(world.talkToStreet(*someone));
+    CHECK(world.monsters()[*someone].yaw == facing(*someone));
+}
+
 TEST_CASE("game: the party's death ends the turn-based mode, in either phase and on any map" *
           doctest::skip(!mm6r::test::hasData())) {
     const auto dir = *mm6r::test::dataPath();

@@ -4213,6 +4213,10 @@ bool World::talkToStreet(std::size_t monster) {
         return false;
     }
     leaveHouse();
+    // The one talked to turns to face the party (as the original).
+    if (auto* here = monstersHere(); here != nullptr && monster < here->size()) {
+        (*here)[monster].yaw = wayTo(placeOf((*here)[monster]), m_body.placement.position);
+    }
     m_streetTalk = monster;
     m_streetHouse = {};
     m_streetHouse.number = kStreetTalk;
