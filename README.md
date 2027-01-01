@@ -7,7 +7,7 @@ in a modern renderer, with an interface of its own.
 mm6r holds nothing of the original. To play you need the game itself (from a disc or
 a digital store): mm6r reads its data from the game's folder.
 
-**Status: beta** (`v0.9.0-beta.3`, Windows). The whole game can be played from a new game to
+**Status: beta** (`v0.9.0-beta.5`, Windows; macOS and Linux built by hand, below). The whole game can be played from a new game to
 its endings, but it has not been played through end to end yet. Reports of anything that
 differs from the original are welcome as issues.
 
@@ -52,6 +52,13 @@ keep the original's layout and contents and are drawn over the world.
   or the map book when it is open.
 - **Hints** stand by the pointer in windows and over the faces in the world, broken into
   lines when long. Holding the right button shows a card for monsters, items, spells and portraits.
+- **Character window:** the right button held on a value shows what makes it (the base, the
+  age, the condition, each item, skill, spell and hireling), and a page of modifiers lists what
+  items, spells, conditions and hirelings change, and what the worn items do past the values.
+- **The trigger (Space)** acts on what the pointer names, its hint shown; items on the ground
+  and the dead it takes in the middle of the view, the key held too.
+- **Settings window:** pages of Video, Audio, Controls and Enhanced, among them skipping the
+  intro, the outline of the target, and the system's pointer or the original's arrow.
 - **Hirelings** on the right edge, with a scroll bar when there are more than four.
 - **Shops:** *Services* show the character's bag and doll at once. A click sells or repairs,
   a right click identifies, and Sell All, Identify All and Repair All show the whole price.
@@ -72,10 +79,15 @@ keep the original's layout and contents and are drawn over the world.
   stars that turn with the sky, clouds that follow the weather.
 - **Light and shadows:** the sun and the moon light the outdoor world. Houses, hills, trees
   and people cast shadows, and clouds and fog dim the light.
+- **Fire:** torches, braziers, lamps, campfires and burning rocks burn with a flame of our own
+  that lights what is about it, flickering, and casts shadows of the walls and the monsters.
+  The fire spells (Fireball, Fire Bolt, Meteor Shower, Inferno) fly and burst in it and light
+  their way.
 - **Weather:** clouds, rain over the view with wet ground, morning and evening fog, and fog by
   day under cloud. The quest's snow falls as the game's script has it until the quest is done.
 - **Water:** waves moved by the wind that mirror the sky, the shores, houses, ships and trees.
-  Rivers flow down to the sea, and foam washes onto the shore.
+  Rivers flow down to the sea, and foam washes onto the shore. The dungeons' pools lie still,
+  mirroring the walls and the lamps, and rings spread where a drop falls in.
 - **Smooth textures** up close instead of square pixels.
 - **Sound:** sounds come from where they are, and those behind the party are quieter and duller.
   The game's music plays from the `Music` folder (as with GrayFace's patch), changes with the night

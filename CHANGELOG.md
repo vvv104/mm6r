@@ -3,6 +3,80 @@
 All notable changes of mm6r. Versions follow `docs/en/release.md`: before 1.0,
 `0.<milestone>.<patch>`.
 
+## 0.9.0-beta.5 — 2027-01-02
+
+The fifth beta inside milestone M9: mostly fixes, many of them from players'
+reports and contributors, the fire spells in fire of our own, and the
+first packages for macOS and Linux built by hand. Windows zip as before.
+
+### New
+
+- Fire Bolt flies as a boiling lump of flame shooting tongues and bursts as a
+  bush of flame with sparks flung every way; a shot with no target flies
+  into the view's cross.
+- Meteor Shower's rocks burn as they fall: a dark rock glowing through its
+  cracks, a tongue of fire behind it turning to smoke, each bursting where
+  it lands with a white flash.
+- The fire spells light what is around them as they fly and burst.
+- Each fire follows its original more closely: the brazier's free flame,
+  the rock's and the piles' frames, the speed of the original's flames.
+- The settings window: Skip the intro on its Video page and Outline the
+  target on Enhanced ([berilevi](https://github.com/berilevi)), and Use the system's pointer: off, the
+  arrow of the player's MM6.exe ([berilevi](https://github.com/berilevi)).
+- macOS and Linux: packages made by hand with `scripts/build.sh` (not
+  attached to this release), the game's folder asked for at the first
+  start ([Waschnick](https://github.com/Waschnick)); the right Option key is the right Ctrl on a Mac, the
+  target cursor on a Retina display as large as elsewhere, Wayland on
+  Linux ([Waschnick](https://github.com/Waschnick)); the simulation the same on ARM ([berilevi](https://github.com/berilevi)).
+
+### Fixes
+
+- The trigger (Space) acts on what the pointer (the cross in free look)
+  names, its hint shown: a chest or a barrel beside a bed no longer opens
+  while the bed is searched. Items on the ground and the dead are still
+  taken in the strip down the middle of the view, the key held too, and a
+  hidden switch, which names nothing, the nearest.
+- A monster indoors notices the party through the doorways between the
+  rooms, as the original: a table or a low wall in a room no longer hides
+  the party (a Soldier behind a table in Silver Helm Stronghold).
+- Monsters no longer get stuck in doorways or on each other: they give
+  down to the party's size through doorways, and pass each other when two
+  hold each other up.
+- The character window's damage adds the weapon in the other hand.
+- The volcano's slope slides the party down, pits hold it, and falls hurt
+  as in the original.
+- After the turn-based mode the frame and the character window follow the
+  one who acts, not the one clicked before it.
+- The spellbook's button has no hint for a character with no school.
+- Kriegspire's well is named in white, not as a dungeon's door.
+- One of the street talked to turns to face the party.
+- Indoors a face is drawn only from its front.
+- Indoors the party steps over no gap between floors.
+- A lever in the Hall of the Fire Lord and two house doors of Kriegspire
+  can be clicked ([Waschnick](https://github.com/Waschnick)).
+- A house's picture on wide screens ([finalpatch](https://github.com/finalpatch)), in the middle of the room
+  left of its panel.
+- A wand is charged as it is made, in shops and on bodies too ([Waschnick](https://github.com/Waschnick)).
+- Only the first record of an event's step runs; a MoveToMap takes the
+  values it gives as 0 from the map's Party Start; a chest's trap going off
+  ends its event; quest bits 81 and 181 are set as a new game begins
+  ([Waschnick](https://github.com/Waschnick)).
+- The party no longer falls out of the map over no floor ([Waschnick](https://github.com/Waschnick)).
+- The turn-based mode ends as the party dies; Divine Intervention's full
+  points are worked out after the conditions are gone ([Waschnick](https://github.com/Waschnick)).
+- A save whose map does not read keeps the running game; saves are found
+  whatever the case of their file names; a name with an umlaut no longer
+  breaks saving; damaged saves (a monster too large, a bag cell out of the
+  bag, a party.bin of another size) no longer crash ([Waschnick](https://github.com/Waschnick)).
+- A map whose checksum alone is wrong is read, as two of the GOG copy's
+  ([Waschnick](https://github.com/Waschnick)).
+- The title opens with its music after the party creation too; a message
+  scroll closes as the button that opened it is let go ([Waschnick](https://github.com/Waschnick)).
+- The log of the actions records hiring, dismissing, throwing, the chest,
+  the pilgrimage, the vote and a beacon ([Waschnick](https://github.com/Waschnick)).
+- Errors of the video library where char is unsigned, on ARM Linux 
+  ([berilevi](https://github.com/berilevi)).
+
 ## 0.9.0-beta.4 — 2026-12-29
 
 The fourth beta inside milestone M9: our own fire with its light and
