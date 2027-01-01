@@ -2154,6 +2154,13 @@ std::string InGame::pointedHint() const {
             }
         }
         for (const auto& named : kButtonTexts) {
+            // The spellbook's button is not drawn for one with no school.
+            if (command == named.command && command == "ui.spellbook") {
+                if (const auto page = spellPage();
+                    std::ranges::find(page.schools, true) == page.schools.end()) {
+                    return {};
+                }
+            }
             if (command == named.command) {
                 // The key bound to what it does, if any: "Current Quests (J)".
                 const auto key =

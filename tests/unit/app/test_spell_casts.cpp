@@ -64,6 +64,19 @@ struct InGameCheck {
     static void press(InGame& game, std::size_t i) { game.pressCharacter(i); }
     static std::size_t framed(const InGame& game) { return game.framedCharacter(); }
     static std::size_t shown(const InGame& game) { return game.m_character; }
+    // The hint under the party bar's button of that command, a frame drawn.
+    static std::string buttonHint(InGame& game, std::string_view command) {
+        game.draw({640, 480});
+        for (const auto& placed : game.m_partyPlaced) {
+            if (placed.node->command == command) {
+                game.m_pointer = {placed.position.x + (placed.size.x / 2.0f),
+                                  placed.position.y + (placed.size.y / 2.0f)};
+                return game.pointedHint();
+            }
+        }
+        FAIL("no button " << command);
+        return {};
+    }
 
     void step(int times = 1) {
         for (int i = 0; i < times; ++i) {
@@ -1275,6 +1288,40 @@ TEST_CASE("game: after the turn-based mode the frame and the window are on the o
     CHECK(world.selected() == *next);
     CHECK(InGameCheck::framed(*check.game) == world.selected());
     CHECK(InGameCheck::shown(*check.game) == world.selected());
+}
+
+TEST_CASE("game: the spellbook's button, not drawn for one with no school, has no hint for them either" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    check.step();
+    check.arrives();
+    InGameCheck::press(*check.game, 0);
+    // A caster's book has its hint.
+    check.ready(1, mm6r::rules::Mastery::Basic);
+    CHECK_FALSE(InGameCheck::buttonHint(*check.game, "ui.spellbook").empty());
+    // With no school, none.
+    for (auto& skill : check.who(0).skills) {
+        skill = {};
+    }
+    check.who(0).spells = {};
+    check.step();
+    const auto hint = InGameCheck::buttonHint(*check.game, "ui.spellbook");
+    CAPTURE(hint);
+    CHECK(hint.empty());
 }
 
 TEST_CASE("game: the party's death ends the turn-based mode, in either phase and on any map" *
