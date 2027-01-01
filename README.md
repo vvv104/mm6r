@@ -103,7 +103,8 @@ keep the original's layout and contents and are drawn over the world.
 
 1. Download the zip from [Releases](../../releases).
 2. Unpack it into the folder of the installed game, next to `MM6.exe`.
-3. Start `mm6r.exe`.
+3. Start `mm6r.exe`. Windows may say it protected your PC: the program is not signed yet.
+   Click *More info*, then *Run anyway*; it asks once.
 
 Nothing of the original is changed or removed. `MM6.exe` still runs as before. Back up your
 saves before playing a beta. The zip's `mm6r-readme.txt` lists the keys and how to report a bug.

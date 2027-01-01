@@ -14,7 +14,8 @@ Installing
 
 1. Unpack this archive into the game's folder, the one with MM6.exe:
    mm6r.exe goes beside MM6.exe and the folder mm6r beside it too.
-2. Start mm6r.exe.
+2. Start mm6r.exe. Windows may say it protected your PC: the program is
+   not signed yet. Click "More info", then "Run anyway"; it asks once.
 
 Nothing of the original is changed or removed. MM6.exe still runs as before.
 
