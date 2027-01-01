@@ -299,6 +299,12 @@ public:
     // What the party collides with on the current map, and the terrain tiles
     // of the map source.
     [[nodiscard]] const Collider& collider() const noexcept { return m_collider; }
+    // Whether the line from `from` in sector `sector` to `to` reaches the
+    // sector of `to` through the portals of the sectors it passes, 30 at
+    // most (read from the exe, 0x407720: the line that wakes a monster
+    // indoors meets no face but the portals, so a table or a low wall in a
+    // room never hides the party).
+    [[nodiscard]] bool throughPortals(Vec3 from, std::size_t sector, Vec3 to) const;
     [[nodiscard]] const data::TileTable& tiles() const noexcept { return m_maps->tiles(); }
 
     [[nodiscard]] const Placement& party() const noexcept { return m_body.placement; }

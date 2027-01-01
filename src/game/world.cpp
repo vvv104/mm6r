@@ -1906,12 +1906,17 @@ std::vector<std::size_t> World::monstersNear() const {
             continue;
         }
         // Indoors those seen from the party, no farther than sight (the
-        // length between them, read from the exe), or seen before; those in
-        // its sector.
+        // length between them, read from the exe), through the portals from
+        // its sector to the party's (0x407720), or seen before; those in its
+        // sector.
+        const Vec3 lift(0.0f, 0.0f, kEyeLift);
+        const auto from = monster.sector > 0
+                              ? std::optional<std::size_t>(monster.sector)
+                              : (m_spawn && m_spawn->sectorOf ? m_spawn->sectorOf(at) : std::nullopt);
         const bool seen =
             (i < m_acts.size() && m_acts[i].woken) ||
             (distance < m_actRules.nearIndoors && glm::length(at - party) <= m_actRules.sightIndoors &&
-             m_collider.clear(at + Vec3(0.0f, 0.0f, kEyeLift), party + Vec3(0.0f, 0.0f, kEyeLift)));
+             from && throughPortals(at + lift, *from, party + lift));
         if (seen) {
             distances[i] = distance;
         }
@@ -8151,6 +8156,59 @@ bool World::flees(std::size_t index, const data::MonsterKind& kind) const {
            (monster.hostility == m_actRules.hostile && !monster.cornered &&
             fleesWounded(kind, monster.hitPoints, m_actRules) &&
             glm::length(m_body.placement.position - placeOf(monster)) < m_actRules.fleeReach);
+}
+
+bool World::throughPortals(Vec3 from, std::size_t sector, Vec3 to) const {
+    const auto* map = indoor();
+    if (map == nullptr || !m_doors || !m_spawn || !m_spawn->sectorOf) {
+        return true;
+    }
+    const auto target = m_spawn->sectorOf(to);
+    if (!target) {
+        return false;
+    }
+    const auto& geometry = map->geometry;
+    const auto vertices = m_doors->vertices();
+    const float length = glm::length(to - from);
+    const Vec3 direction = length > 0.0f ? (to - from) / length : Vec3(0.0f);
+    constexpr int kMostSectors = 30;
+    std::vector<Vec3> points;
+    // The line leaves each sector forward: never back into one it passed.
+    std::vector<std::size_t> passedBy{sector};
+    for (int passed = 0; sector != *target && passed < kMostSectors; ++passed) {
+        if (sector >= geometry.sectors.size() || length <= 0.0f) {
+            return false;
+        }
+        std::optional<std::size_t> next;
+        for (const auto f : geometry.sectors[sector].portals) {
+            if (f >= geometry.faces.size()) {
+                continue;
+            }
+            const auto& face = geometry.faces[f];
+            points.clear();
+            for (const auto id : face.vertices) {
+                if (id < vertices.size()) {
+                    points.push_back(vertices[id]);
+                }
+            }
+            if (points.size() < 3 || !rayPolygon(points, normalOf(face.normal), from, direction, length)) {
+                continue;
+            }
+            const auto other = face.sector == sector
+                                   ? static_cast<std::size_t>(std::max<int>(face.backSector, 0))
+                                   : static_cast<std::size_t>(face.sector);
+            if (std::ranges::find(passedBy, other) == passedBy.end()) {
+                next = other;
+                break;
+            }
+        }
+        if (!next) {
+            return false;
+        }
+        sector = *next;
+        passedBy.push_back(sector);
+    }
+    return sector == *target;
 }
 
 bool World::wayOpen(std::size_t index) const {

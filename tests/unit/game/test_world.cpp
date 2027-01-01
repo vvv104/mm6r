@@ -8815,3 +8815,94 @@ TEST_CASE("World: the trigger takes an item before a door nearer the middle; hel
     CHECK(world.actNearest(westward, 512.0f));
     CHECK(world.doors()->state(0) == mm6r::game::DoorState::Opening);
 }
+
+TEST_CASE(
+    "World: the line that wakes a monster passes over a table in its room and through a doorway, not a wall "
+    "(Silver Helm Stronghold)" *
+    doctest::skip(!mm6r::test::hasData())) {
+    const auto maps = mm6r::game::LodMapSource::open(*mm6r::test::dataPath());
+    REQUIRE(maps.ok());
+    const auto catalog = mm6r::assets::AssetCatalog::open(*mm6r::test::dataPath());
+    REQUIRE(catalog.ok());
+    const auto& rules = mm6Ruleset();
+    World world(maps.value(), rules.travel);
+    const auto sectorOf = [&world](Vec3 point) -> std::optional<std::size_t> {
+        const auto* map = world.indoor();
+        return map != nullptr ? mm6r::render::findSector(map->geometry, point) : std::nullopt;
+    };
+    world.setMonsterSpawn(
+        {.rules = rules.spawn,
+         .mapOf = [&](std::string_view file) { return catalog.value().mapStats().find(file); },
+         .kinds = &catalog.value().monsterKinds(),
+         .list = &catalog.value().monsters(),
+         .sectorOf = sectorOf});
+    REQUIRE(world.enterAtStart("d12.blv").ok());
+    const auto& geometry = world.indoor()->geometry;
+    const auto centreOf = [&](const mm6r::data::BlvFace& face) {
+        Vec3 sum(0.0f);
+        for (const auto id : face.vertices) {
+            const auto& v = geometry.vertices[id];
+            sum += Vec3(static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z));
+        }
+        return sum / static_cast<float>(face.vertices.size());
+    };
+    const auto normalOf = [](const mm6r::data::BlvFace& face) {
+        return glm::normalize(Vec3(static_cast<float>(face.normal[0]), static_cast<float>(face.normal[1]),
+                                   static_cast<float>(face.normal[2])));
+    };
+    // Something low in a room: two of its monsters' eyes in one sector a
+    // face hides from each other; the wake line passes.
+    const Vec3 lift(0.0f, 0.0f, 50.0f);
+    bool overLow = false;
+    const auto& monsters = world.monsters();
+    for (std::size_t a = 0; a < monsters.size() && !overLow; ++a) {
+        for (std::size_t b = 0; b < monsters.size() && !overLow; ++b) {
+            const auto placeOf = [](const auto& m) {
+                return Vec3(static_cast<float>(m.position[0]), static_cast<float>(m.position[1]),
+                            static_cast<float>(m.position[2]));
+            };
+            const Vec3 from = placeOf(monsters[a]) + lift;
+            const Vec3 to = placeOf(monsters[b]) + lift;
+            const auto sector = sectorOf(from);
+            if (a != b && sector && sector == sectorOf(to) && !world.collider().clear(from, to)) {
+                CHECK(world.throughPortals(from, *sector, to));
+                overLow = true;
+            }
+        }
+    }
+    CHECK(overLow);
+    // Through a doorway (a portal) either way; through a wall into another
+    // sector, not.
+    bool doorway = false;
+    bool wall = false;
+    for (const auto& face : geometry.faces) {
+        if (face.vertices.size() < 3) {
+            continue;
+        }
+        const Vec3 centre = centreOf(face);
+        const Vec3 normal = normalOf(face);
+        if (face.portal() && !doorway && std::abs(normal.z) < 0.1f) {
+            const Vec3 front = centre + (normal * 16.0f);
+            const Vec3 back = centre - (normal * 16.0f);
+            const auto one = sectorOf(front);
+            const auto two = sectorOf(back);
+            if (one && two && one != two) {
+                CHECK(world.throughPortals(front, *one, back));
+                CHECK(world.throughPortals(back, *two, front));
+                doorway = true;
+            }
+        } else if (!face.portal() && !wall && std::abs(normal.z) < 0.1f) {
+            const Vec3 front = centre + (normal * 16.0f);
+            const Vec3 beyond = centre - (normal * 64.0f);
+            const auto one = sectorOf(front);
+            const auto two = sectorOf(beyond);
+            if (one && two && one != two && std::cmp_equal(*one, face.sector) &&
+                !world.collider().clear(front, beyond)) {
+                CHECK_FALSE(world.throughPortals(front, *one, beyond));
+                wall = true;
+            }
+        }
+    }
+    CHECK(doorway);
+    CHECK(wall);
+}
