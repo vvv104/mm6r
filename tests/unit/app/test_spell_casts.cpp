@@ -61,6 +61,9 @@ struct InGameCheck {
 
     // Past the creation of the party, on the map.
     static void play(InGame& game) { game.m_creation.reset(); }
+    static void press(InGame& game, std::size_t i) { game.pressCharacter(i); }
+    static std::size_t framed(const InGame& game) { return game.framedCharacter(); }
+    static std::size_t shown(const InGame& game) { return game.m_character; }
 
     void step(int times = 1) {
         for (int i = 0; i < times; ++i) {
@@ -1233,6 +1236,45 @@ TEST_CASE("game: in turns the party's missiles at bats hold the monsters no long
     CHECK(fellAt >= 0.0f);
     CHECK(fellAt < 1.0f);
     CHECK(waited < 2.0f);
+}
+
+TEST_CASE("game: after the turn-based mode the frame and the window are on the one who acts, not the one "
+          "clicked before it (issue 89)" *
+          doctest::skip(!mm6r::test::hasData())) {
+    const auto dir = *mm6r::test::dataPath();
+    const auto rules = mm6r::rules::loadRuleset(std::filesystem::path(MM6R_RULES_DIR), "mm6");
+    REQUIRE(rules.ok());
+    auto catalog = mm6r::assets::AssetCatalog::open(dir);
+    REQUIRE(catalog.ok());
+    catalog.value().setOwnImages(std::filesystem::path(MM6R_UI_DIR) / "images");
+    const auto maps = mm6r::game::LodMapSource::open(dir);
+    REQUIRE(maps.ok());
+    const auto renderer = mm6r::render::Renderer::createWithoutWindow({640, 480});
+    REQUIRE(renderer.ok());
+    const auto& r = rules.value();
+    auto game = InGame::start(catalog.value(), maps.value(), r, r.newGame, InGame::Opening::Create);
+    REQUIRE(game.ok());
+    InGameCheck::play(*game.value());
+    InGameCheck check{.rules = r, .game = std::move(game).value(), .met = {}};
+    auto& world = check.world();
+    check.step();
+    // The first clicked, then the turns: it acts and the next one's turn comes.
+    InGameCheck::press(*check.game, 0);
+    REQUIRE(world.beginTurns());
+    check.step();
+    REQUIRE(world.turnOf() == 0);
+    world.tookTurn(1000);
+    check.step();
+    const auto next = world.turnOf();
+    REQUIRE(next);
+    REQUIRE(*next != 0);
+    CHECK(InGameCheck::framed(*check.game) == *next);
+    REQUIRE(world.endTurns());
+    check.step();
+    // The one the party acts through is the one the frame and the window show.
+    CHECK(world.selected() == *next);
+    CHECK(InGameCheck::framed(*check.game) == world.selected());
+    CHECK(InGameCheck::shown(*check.game) == world.selected());
 }
 
 TEST_CASE("game: the party's death ends the turn-based mode, in either phase and on any map" *

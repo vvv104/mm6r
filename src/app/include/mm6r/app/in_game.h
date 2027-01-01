@@ -950,6 +950,7 @@ private:
     std::size_t m_character = 0;           // the character it shows
     bool m_chestWasOpen = false;           // a chest open at the last update
     bool m_wasInside = false;              // in a house at the last update
+    bool m_wasTurns = false;               // in the turn-based mode at the last update
     std::vector<bool> m_acted;             // who acted this round (rules::nextToAct)
 
     std::unique_ptr<TitleScreens> m_title; // the screens before the game, until one is left
@@ -1510,6 +1511,11 @@ private:
     [[nodiscard]] bool fallen(std::size_t index) const;
     // "Name the Profession" (GLOBAL.TXT 429), the name alone without one.
     [[nodiscard]] std::string withProfession(const std::string& name, std::uint32_t profession) const;
+    // The character whose face the frame is on: in the turn-based mode whose
+    // turn it is, whoever was clicked (the one who acts); else the selected
+    // one (the window's while it is open); past the last while none is
+    // ready.
+    [[nodiscard]] std::size_t framedCharacter() const;
     [[nodiscard]] std::string characterHint(const rules::Character& character) const;
     // Opens the book at `page`; at it already, closes it.
     void openBook(BookPage page);

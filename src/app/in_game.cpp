@@ -1144,6 +1144,16 @@ bool InGame::windowOverWorld() const {
            m_settingsOpen || m_loadOpen || m_world.openedChest() != nullptr;
 }
 
+std::size_t InGame::framedCharacter() const {
+    if (const auto turn = m_world.turnOf()) {
+        return *turn;
+    }
+    if (m_world.noneSelected() && !m_characterOpen) {
+        return m_world.roster().characters.size();
+    }
+    return m_characterOpen ? m_character : m_world.selected();
+}
+
 void InGame::drawParty(IVec2 viewport) {
     if (!m_partyLayout || !m_partyPainter || !m_characterWindow) {
         return;
@@ -1326,11 +1336,7 @@ void InGame::drawParty(IVec2 viewport) {
         }
         clearTopBuffs();
     }
-    // The frame is on the selected character's face; in the turn-based mode
-    // on whose turn it is, whoever was clicked (the one who acts).
-    const auto turn = m_world.turnOf();
-    const bool none = m_world.noneSelected() && !m_characterOpen;
-    const std::size_t framed = turn.value_or(none ? m_world.roster().characters.size() : m_character);
+    const std::size_t framed = framedCharacter();
     const ui::Bindings bindings =
         [hud, party = ui::partyBindings(m_characterRules, m_maps->items(), m_world.roster(), m_creationRules,
                                         framed, m_world.clock().date().year, partyBonuses())](
@@ -10623,10 +10629,18 @@ void InGame::checkLog(float seconds) {
 core::Result<void> InGame::update(float seconds) {
     m_wheelWait = std::max(0.0f, m_wheelWait - seconds);
     // In the turn-based mode the one whose turn it is acts, whoever was
-    // clicked or chosen with Tab since (the window may show another).
+    // clicked or chosen with Tab since (the window may show another); out of
+    // it, the window shows the one who acts, as a click on its face makes it
+    // (after the turns, the last whose turn it was, not the one clicked
+    // before them: issue 89).
     if (const auto turn = m_world.turnOf(); turn && m_world.selected() != *turn) {
         m_world.select(*turn);
     }
+    const bool turns = m_world.turnBased();
+    if (!turns && (m_wasTurns || !m_characterOpen) && !m_world.noneSelected()) {
+        m_character = m_world.selected();
+    }
+    m_wasTurns = turns;
     stepSaves();
     stepLoad(seconds);
     // The world waits behind the screens before the game.
