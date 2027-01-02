@@ -19,6 +19,11 @@
 
 namespace mm6r::app {
 
+// Under texts read over any picture or world: the house panel, what was
+// said, the hint by the pointer (the user's look). A dark see-through box
+// (0xRRGGBBAA).
+inline constexpr u32 kTextShade = 0x00000090;
+
 // A positioned rectangle in screen pixels.
 struct Cover {
     Vec2 position{0.0f};

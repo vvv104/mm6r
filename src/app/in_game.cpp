@@ -1596,6 +1596,12 @@ void InGame::drawTip(IVec2 viewport) {
     if (at.y + height > screen.y) {
         at.y = (m_pointer.y / scale) - height - kFromPointer.x;
     }
+    // On the dark see-through box of what was said, its size and a little
+    // round it, so that the hint is read over the texts it comes on (#98).
+    constexpr float kShadeRoom = 3.0f;
+    const Vec2 shadeAt = (at - Vec2(kShadeRoom)) * scale;
+    const Vec2 shadeSize = (Vec2(width, height) + Vec2(2.0f * kShadeRoom)) * scale;
+    m_canvas->fill(glm::floor(shadeAt), glm::ceil(shadeSize), kTextShade);
     ui::Node root;
     root.size = screen;
     for (std::size_t i = 0; i < lines.size(); ++i) {

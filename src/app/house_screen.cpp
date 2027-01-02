@@ -37,10 +37,8 @@ constexpr u32 kWhite = 0xFFFFFFFF;
 constexpr u32 kOwner = 0x40B0FFFF;
 constexpr u32 kSelected = 0xFFFF40FF;
 constexpr u32 kNoPortrait = 0x40404080;
-// Under the panel and what was said, so that they are read over any
-// picture or world, not under the name at the top (the user's look): a
-// dark see-through box, half a margin round it.
-constexpr u32 kShade = 0x00000090;
+// The shade (kTextShade) is under the panel and what was said, not under
+// the name at the top, half a margin round it.
 constexpr float kShadeRoom = 0.5f; // of the margin
 // The key of the video's sound in the mixer (a movie's is -1, the title's -2).
 constexpr int kVideoSound = -3;
@@ -273,7 +271,7 @@ void HouseScreen::draw(render::Canvas& canvas, IVec2 viewport, const assets::Fon
         const float x = left + ((room - width) / 2.0f) - shadeRoom;
         canvas.fill({std::floor(x), std::floor(top - shadeRoom)},
                     {std::ceil(width + (2.0f * shadeRoom)), std::ceil(bottom - top + (2.0f * shadeRoom))},
-                    kShade);
+                    kTextShade);
     };
     const auto widestLine = [&](std::string_view text, float width) {
         float most = 0.0f;
