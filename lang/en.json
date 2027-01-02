@@ -172,6 +172,10 @@
   "spot": {
     "noted": "The place is noted"
   },
+  "resting": {
+    "heal": "Resting... Press Esc to skip",
+    "dawn": "Waiting until dawn... Press Esc to skip"
+  },
   "crash": {
     "title": "mm6r has stopped",
     "saved": "mm6r has stopped because of an error. A report was saved to:\n\n%s\n\nPlease attach it to an issue at https://github.com/vvv104/mm6r/issues",

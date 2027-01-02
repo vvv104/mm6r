@@ -106,6 +106,7 @@
     }
   },
   "spot": {"noted": "已记录当前位置"},
+  "resting": {"heal": "正在休息……按 Esc 跳过", "dawn": "正在等待天亮……按 Esc 跳过"},
   "modifiers": {
     "age": "年龄", "base": "基础值", "because": "%s（%s）", "button": "属性修正",
     "bonus": "临时加成", "class": "等级 %s × 每级 %s", "damage": "%s伤害",

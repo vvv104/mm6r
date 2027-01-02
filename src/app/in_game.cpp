@@ -1196,7 +1196,7 @@ void InGame::drawParty(IVec2 viewport) {
         std::map<std::string, std::string, std::less<>>{
             {"hud.map", name ? std::string(*name) : m_world.mapFile()},
             {"hud.hint", m_hint},
-            {"hud.message", m_messageSeconds > 0.0f ? m_message : std::string()},
+            {"hud.message", restCaption()},
             // Whether the map is shown, and its buttons with it.
             {"hud.minimap", m_minimap ? "1" : ""},
             // Whether the party is out in the world (the spellbook's button
@@ -4766,7 +4766,8 @@ void InGame::restCommand(std::string_view command) {
         m_world.logAction(game::Action::Rest,
                           {{"minutes", static_cast<std::int64_t>(m_restMinutes)}, {"heal", std::int64_t{0}}});
     } else if (command == "rest.exit") {
-        // What is left passes at once (the exe's).
+        // What is left passes at once, everyone awake (the exe's, 0x42bb84).
+        m_restInView = false;
         if (m_rest == Rest::Waiting || m_rest == Rest::Healing) {
             m_world.wait(static_cast<std::uint64_t>(m_restMinutes));
             sleepParty(false);
@@ -4824,6 +4825,13 @@ void InGame::stepRestFrame() {
     }
 }
 
+std::string InGame::restCaption() const {
+    if (m_restInView && m_characterWindow) {
+        return m_characterWindow->strings().get(m_rest == Rest::Healing ? "resting.heal" : "resting.dawn");
+    }
+    return m_messageSeconds > 0.0f ? m_message : std::string();
+}
+
 void InGame::encounterOnRest() {
     auto& characters = m_world.roster().characters;
     const auto& encounter = m_restRules.encounter;
@@ -4848,9 +4856,14 @@ void InGame::encounterOnRest() {
 bool InGame::handleRest(const platform::Event& event) {
     using Type = platform::Event::Type;
     m_controls.release(event);
-    // Resting in view, nothing stops it and only the head turns (the user's
-    // design): the turning and looking keys, free look and its mouse.
+    // Resting in view, only the head turns (the user's design): the turning
+    // and looking keys, free look and its mouse; Escape skips what is left,
+    // as the exe's Exit Rest (0x42bb84).
     if (m_restInView) {
+        if (event.type == Type::KeyDown && event.key == platform::Key::Escape) {
+            restCommand("rest.exit");
+            return true;
+        }
         const auto& keys = m_controls.keys();
         bool down = false;
         const bool looking = event.type == Type::MouseMoved || keys.turnLeft.changedBy(event, down) ||

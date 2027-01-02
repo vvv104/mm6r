@@ -1342,6 +1342,9 @@ private:
     // from the exe): one of the four wakes, an hour and a little passes,
     // the window closes, the status line says so with its sound.
     void encounterOnRest();
+    // The message line: resting in view, what passes and that Escape skips
+    // it (lang resting.heal, resting.dawn); else the message shown, if any.
+    [[nodiscard]] std::string restCaption() const;
     // Out of the tavern whose room the party rested in, if it did.
     void leaveRoom();
     // The clock at the top left (app/clock_dial.h).
