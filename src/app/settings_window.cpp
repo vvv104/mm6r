@@ -170,6 +170,11 @@ void SettingsModel::toggleWalkSound() noexcept {
     m_changed = true;
 }
 
+void SettingsModel::toggleBilinearFiltering() noexcept {
+    m_settings.bilinearFiltering = !m_settings.bilinearFiltering;
+    m_changed = true;
+}
+
 void SettingsModel::toggleShowDamage() noexcept {
     m_settings.showDamage = !m_settings.showDamage;
     m_changed = true;

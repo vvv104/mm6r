@@ -69,6 +69,7 @@ public:
     void toggleInvertMouse() noexcept;
     // The footsteps, the blows told and the running always, each on and off.
     void toggleWalkSound() noexcept;
+    void toggleBilinearFiltering() noexcept;
     void toggleShowDamage() noexcept;
     // The outline of the one aimed at, and the intro's videos skipped, each on and off.
     void toggleShowOutline() noexcept;

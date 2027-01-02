@@ -13,6 +13,8 @@ static_assert(sizeof(core::Rgba8) == 4, "Image pixels are uploaded as RGBA8");
 
 namespace {
 
+bool worldFiltering = true;
+
 u64 samplerFlags(Texture::Filter filter, Texture::Wrap wrap, bool levels) {
     u64 flags = 0;
     if (wrap == Texture::Wrap::Clamp) {
@@ -108,8 +110,12 @@ Texture::Texture(std::span<const core::Image> levels, Filter filter, Wrap wrap) 
     }
 }
 
-u32 Texture::heldSampler(bool holdU, bool holdV) const noexcept {
-    u32 flags = m_filter;
+void Texture::setWorldFiltering(bool bilinear) noexcept {
+    worldFiltering = bilinear;
+}
+
+u32 Texture::worldSampler(bool holdU, bool holdV) const noexcept {
+    u32 flags = worldFiltering ? m_filter : BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT;
     if (holdU) {
         flags |= BGFX_SAMPLER_U_CLAMP;
     }

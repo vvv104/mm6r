@@ -133,6 +133,7 @@
   "settings": {
     "tab": {"video": "Video", "audio": "Audio", "controls": "Controls", "enhanced": "Enhanced"},
     "fullscreen": "Full screen",
+    "bilinearFiltering": "Bilinear filtering",
     "frameRate": "Frame rate",
     "showOutline": "Outline the target",
     "skipIntro": "Skip the intro",

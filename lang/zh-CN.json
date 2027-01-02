@@ -67,6 +67,7 @@
   "settings": {
     "tab": {"video": "画面", "audio": "声音", "controls": "操作", "enhanced": "增强功能"},
     "fullscreen": "全屏",
+    "bilinearFiltering": "双线性过滤",
     "frameRate": "帧率",
     "showOutline": "显示目标轮廓",
     "skipIntro": "跳过开场动画",

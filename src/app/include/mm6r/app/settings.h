@@ -24,6 +24,7 @@ struct Settings {
     int soundVolume = 0;
     int voiceVolume = 0;
     int mouseSpeed = 0;
+    bool bilinearFiltering = true;
     bool invertMouse = false;
     // Running unless told to walk (Controls::setAlwaysRun); the footsteps
     // heard (the exe's WalkSound, 0x6149e8); the party's blows told in the
@@ -46,7 +47,7 @@ inline constexpr int kLeastMouseSpeed = 10;
 inline constexpr int kMostMouseSpeed = 400;
 
 // The settings of the [mm6r] section of `file` over those of `defaults` (the
-// section as shipped, ui/mm6r.ini): Fullscreen, Maximized, InvertMouse,
+// section as shipped, ui/mm6r.ini): Fullscreen, Maximized, BilinearFiltering, InvertMouse,
 // AlwaysRun, JumpFlies, WalkSound, ShowDamage, ShowOutline, SkipIntro and UseSystemCursor (0 or 1),
 // WindowWidth and WindowHeight (whole numbers from 1), MusicVolume, SoundVolume and VoiceVolume (0 to 100),
 // MouseSpeed (10 to 400), ChineseFont (a Chinese edition's font: auto, original or a Windows font family;

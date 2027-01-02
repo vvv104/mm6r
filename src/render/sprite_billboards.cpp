@@ -258,7 +258,8 @@ void SpriteBillboards::draw(const Camera& camera, std::span<const assets::Sprite
 
         bgfx::setVertexBuffer(0, &vertices);
         bgfx::setIndexBuffer(m_state->quad);
-        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()});
+        bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{texture.handle()},
+                         texture.worldSampler(true, true));
         // One brightness for the whole sprite, from the middle of its picture.
         std::array<float, 4> tint = kWhite;
         Vec4 shadowPoint(0.0f);
@@ -360,7 +361,8 @@ void SpriteBillboards::drawOutline(const Camera& camera, std::size_t index, Vec4
     v[3] = corner(left + (up * top), u0, -step.y);
     bgfx::setVertexBuffer(0, &vertices);
     bgfx::setIndexBuffer(m_state->quad);
-    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{drawn->picture->texture.handle()});
+    bgfx::setTexture(0, m_state->sampler, bgfx::TextureHandle{drawn->picture->texture.handle()},
+                     drawn->picture->texture.worldSampler(true, true));
     bgfx::setUniform(m_state->color, &colour);
     const Vec4 steps(step, 0.0f, 0.0f);
     bgfx::setUniform(m_state->outlineStep, &steps);

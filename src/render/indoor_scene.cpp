@@ -309,11 +309,11 @@ void IndoorScene::draw(const Camera& camera, IVec2 viewport, const IndoorDrawOpt
                                               : IndoorLighting{.enabled = false, .lights = {}},
                               water && state == kFaces, terrain && state == kFaces);
         const bgfx::TextureHandle handle{texture.handle()};
-        bgfx::setTexture(0, m_state->sampler, handle);
+        bgfx::setTexture(0, m_state->sampler, handle, texture.worldSampler(false, false));
         // The same texture held at its edges, for the faces within one copy of it.
-        bgfx::setTexture(kHeldStage, m_state->held, handle, texture.heldSampler(true, true));
-        bgfx::setTexture(kHeldStage + 1, m_state->heldU, handle, texture.heldSampler(true, false));
-        bgfx::setTexture(kHeldStage + 2, m_state->heldV, handle, texture.heldSampler(false, true));
+        bgfx::setTexture(kHeldStage, m_state->held, handle, texture.worldSampler(true, true));
+        bgfx::setTexture(kHeldStage + 1, m_state->heldU, handle, texture.worldSampler(true, false));
+        bgfx::setTexture(kHeldStage + 2, m_state->heldV, handle, texture.worldSampler(false, true));
         bgfx::setUniform(m_state->color, color.data());
         bgfx::setUniform(m_state->uvOffset, uvOffset.data());
         bgfx::setState(state);

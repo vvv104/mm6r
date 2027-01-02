@@ -13,6 +13,7 @@
 #include "mm6r/game/aim.h"
 #include "mm6r/render/portal_visibility.h"
 #include "mm6r/render/renderer.h"
+#include "mm6r/render/texture.h"
 #include "mm6r/ui/character_model.h"
 #include "mm6r/ui/coloured_text.h"
 #include "mm6r/ui/gem_model.h"
@@ -3658,6 +3659,7 @@ std::optional<Settings> InGame::takeSettings() {
 }
 
 void InGame::applySettings() {
+    render::Texture::setWorldFiltering(m_settings.bilinearFiltering);
     constexpr float kPercent = 100.0f;
     m_controls.setKeys(m_settings.keys);
     m_controls.setLook(static_cast<float>(m_settings.mouseSpeed) / kPercent, m_settings.invertMouse);
@@ -3796,6 +3798,8 @@ void InGame::runSettings(std::string_view command, const ui::Placed& pressed) {
         m_fullscreenAsked = true;
     } else if (command == "settings.frameRate") {
         m_frameRateAsked = true;
+    } else if (command == "settings.bilinearFiltering") {
+        m_settingsModel.toggleBilinearFiltering();
     } else if (command == "settings.showDamage") {
         m_settingsModel.toggleShowDamage();
     } else if (command == "settings.showOutline") {
@@ -3888,6 +3892,9 @@ void InGame::drawSettings(IVec2 viewport) {
         }
         if (rest == "frameRate") {
             return yes(m_shownFrameRate);
+        }
+        if (rest == "bilinearFiltering") {
+            return yes(settings.bilinearFiltering);
         }
         if (rest == "showDamage") {
             return yes(settings.showDamage);

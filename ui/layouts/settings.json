@@ -47,7 +47,13 @@
         {"type": "image", "image": "controlbg", "offset": [213, 150], "size": [25, 20], "crop": [213, 159, 25, 20]},
         {"type": "label", "text": "{settings.text.useSystemCursor}", "offset": [35, 150], "size": [190, 19], "caps": true},
         {"type": "image", "image": "con_x", "offset": [13, 152], "size": [16, 16], "visibleIf": "{settings.useSystemCursor}"},
-        {"type": "button", "command": "settings.useSystemCursor", "offset": [10, 150], "size": [228, 20]}
+        {"type": "button", "command": "settings.useSystemCursor", "offset": [10, 150], "size": [228, 20]},
+        {"type": "image", "image": "controlbg", "offset": [10, 173], "size": [23, 20], "crop": [10, 159, 23, 20]},
+        {"type": "image", "image": "controlbg", "offset": [33, 173], "size": [180, 20], "crop": [150, 159, 60, 20]},
+        {"type": "image", "image": "controlbg", "offset": [213, 173], "size": [25, 20], "crop": [213, 159, 25, 20]},
+        {"type": "label", "text": "{settings.text.bilinearFiltering}", "offset": [35, 173], "size": [190, 19], "caps": true},
+        {"type": "image", "image": "con_x", "offset": [13, 175], "size": [16, 16], "visibleIf": "{settings.bilinearFiltering}"},
+        {"type": "button", "command": "settings.bilinearFiltering", "offset": [10, 173], "size": [228, 20]}
       ]},
       {"type": "panel", "size": [460, 344], "visibleIf": "{settings.page.audio}", "children": [
         {"type": "image", "image": "controlbg", "offset": [11, 56], "size": [198, 42], "crop": [251, 7, 198, 42]},

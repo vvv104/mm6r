@@ -119,6 +119,7 @@ TEST_CASE("settings: the player's file over the shipped, wrong ones refused") {
     const auto refused = [&defaults](const char* text) {
         return !mm6r::app::readSettings(IniFile::parse(text), defaults, "mm6.ini");
     };
+    CHECK(refused("[mm6r]\nBilinearFiltering=2\n"));
     CHECK(refused("[mm6r]\nFullscreen=yes\n"));
     CHECK(refused("[mm6r]\nWindowWidth=0\n"));
     CHECK(refused("[mm6r]\nMusicVolume=101\n"));
@@ -147,6 +148,7 @@ TEST_CASE("settings: the volumes and the mouse, as shipped and the player's") {
     CHECK(own.value().soundVolume == 100);
     CHECK(own.value().voiceVolume == 100);
     CHECK(own.value().mouseSpeed == 100);
+    CHECK(own.value().bilinearFiltering);
     CHECK_FALSE(own.value().invertMouse);
     CHECK(own.value().jumpFlies);
     CHECK(own.value().showOutline);
@@ -182,6 +184,7 @@ TEST_CASE("settings: all of them written into the section, read back the same") 
     settings.soundVolume = 40;
     settings.voiceVolume = 60;
     settings.mouseSpeed = 150;
+    settings.bilinearFiltering = false;
     settings.invertMouse = true;
     settings.jumpFlies = false;
     settings.showOutline = false;
@@ -205,6 +208,7 @@ TEST_CASE("settings: all of them written into the section, read back the same") 
     CHECK(again.value().soundVolume == 40);
     CHECK(again.value().voiceVolume == 60);
     CHECK(again.value().mouseSpeed == 150);
+    CHECK_FALSE(again.value().bilinearFiltering);
     CHECK(again.value().invertMouse);
     CHECK_FALSE(again.value().jumpFlies);
     CHECK_FALSE(again.value().showOutline);

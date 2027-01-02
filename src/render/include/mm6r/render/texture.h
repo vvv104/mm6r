@@ -39,11 +39,14 @@ public:
     [[nodiscard]] u16 handle() const noexcept { return m_handle; }
     [[nodiscard]] u64 imguiId() const noexcept { return m_handle; }
 
-    // The bgfx sampler flags of the texture's own filter, held at its edges
+    // Apply the graphics setting at bind time so cached world textures can
+    // switch filters without reloading. UI textures use their own samplers.
+    static void setWorldFiltering(bool bilinear) noexcept;
+    // World sampler flags, held at the edges
     // across u (`holdU`) and v (`holdV`) and repeated along the others: the
     // same texture bound to a second sampler for the faces that lie within
     // one copy of it (05-rendering.md).
-    [[nodiscard]] u32 heldSampler(bool holdU, bool holdV) const noexcept;
+    [[nodiscard]] u32 worldSampler(bool holdU, bool holdV) const noexcept;
 
 private:
     static constexpr u16 kInvalid = 0xFFFF;

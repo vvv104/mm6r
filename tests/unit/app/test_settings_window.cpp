@@ -65,6 +65,11 @@ TEST_CASE("SettingsModel: the volumes and the mouse's speed by the original's te
     model.toggleInvertMouse();
     CHECK(model.settings().invertMouse);
     model.toggleWalkSound();
+    (void)model.takeChanged();
+    model.toggleBilinearFiltering();
+    CHECK(model.takeChanged());
+    CHECK_FALSE(model.settings().bilinearFiltering);
+    CHECK(model.opened().bilinearFiltering);
     model.toggleShowDamage();
     CHECK_FALSE(model.settings().walkSound);
     CHECK_FALSE(model.settings().showDamage);
