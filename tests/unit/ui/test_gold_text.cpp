@@ -78,6 +78,14 @@ TEST_CASE("Chinese text shadows scale in whole screen pixels for body text and g
     CHECK(Canvas::textShadowOffset(32) == 3);
 }
 
+TEST_CASE("Chinese text over the world has the Latin glyphs' shadow, dark text on parchment none") {
+    using mm6r::render::Canvas;
+    CHECK(Canvas::shadowsChinese(0xFFFFFFFFU)); // white, the message line
+    CHECK(Canvas::shadowsChinese(0xFFFF9BFFU)); // pale yellow
+    CHECK_FALSE(Canvas::shadowsChinese(0x000000FFU));
+    CHECK_FALSE(Canvas::shadowsChinese(0x3C2814FFU)); // dark brown ink
+}
+
 TEST_CASE("Gold strokes retain coverage without baking an outline or shadow into the texture") {
     const Image one = letter();
     const std::array<const Image*, 1> letters{&one};

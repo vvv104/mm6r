@@ -47,6 +47,17 @@ public:
         const int pixels = static_cast<int>(cellHeight / 10.0f + 0.5f);
         return pixels > 0 ? pixels : 1;
     }
+
+    // Whether Chinese glyphs of the colour `rgba` (0xRRGGBBAA) get the black
+    // shadow the Latin glyphs have drawn in: light text over the world does,
+    // dark text on parchment does not (a shadow muddies it).
+    [[nodiscard]] static constexpr bool shadowsChinese(u32 rgba) {
+        const u32 red = (rgba >> 24U) & 0xFFU;
+        const u32 green = (rgba >> 16U) & 0xFFU;
+        const u32 blue = (rgba >> 8U) & 0xFFU;
+        // Rec. 601 luma, weights in thousandths: above half is light.
+        return red * 299U + green * 587U + blue * 114U > 128U * 1000U;
+    }
     // Fills a rectangle with `rgba`.
     void fill(Vec2 position, Vec2 size, u32 rgba);
     void fill(std::span<const Quad> quads, u32 rgba);

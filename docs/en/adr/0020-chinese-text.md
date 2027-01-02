@@ -30,8 +30,9 @@ The settings window's labels that the original's pictures do not hold, drawn
 in English in the original's gold capitals (cut from its pictures), are drawn
 in a Chinese edition in the font's characters painted with the gold of those
 capitals. The gradient comes from the original pictures (`ui::measureGold`,
-`ui::paintGold`). Gold labels and ordinary Chinese text share a black shadow
-offset down and right by a tenth of the character height, rounded to whole
+`ui::paintGold`). Gold labels and light ordinary Chinese text (as the Latin glyphs, whose
+shadow is drawn in; dark text on parchment has none, `Canvas::shadowsChinese`)
+share a black shadow offset down and right by a tenth of the character height, rounded to whole
 pixels with a minimum of one. The labels use extra spacing and keep the font's
 original stroke weight. A local build's
 `--chinese` shows them over any data.
