@@ -21,7 +21,7 @@ std::string lowered(std::string text) {
 }
 
 // The kinds of a track's file, the first preferred.
-constexpr std::array<std::string_view, 3> kKinds{".wav", ".mp3", ".flac"};
+constexpr std::array<std::string_view, 4> kKinds{".wav", ".mp3", ".flac", ".ogg"};
 
 } // namespace
 

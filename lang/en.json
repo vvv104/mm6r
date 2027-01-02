@@ -137,7 +137,7 @@
     "showOutline": "Outline the target",
     "skipIntro": "Skip the intro",
     "useSystemCursor": "Use system cursor",
-    "musicMissing": "No music found: put the game's tracks (2.mp3 to 16.mp3) into its Music folder",
+    "musicMissing": "No music found. Put 2.mp3 to 16.mp3 (or .wav, .flac, .ogg) in Music or Sounds.",
     "preset": {"modern": "Modern", "classic": "Classic", "own": "Your own"},
     "presetTitle": "Keys",
     "keysHint": "Click a key, then press the new one. Escape: none.",

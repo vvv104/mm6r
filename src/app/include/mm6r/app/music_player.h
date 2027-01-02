@@ -10,7 +10,7 @@
 namespace mm6r::app {
 
 // The file of the track `track` in `folder` (the game folder's Music, as the
-// GrayFace patch has it): 2.wav, 2.mp3 or 2.flac, any letter case, else its
+// GrayFace patch has it): 2.wav, 2.mp3, 2.flac or 2.ogg (Vorbis), any letter case, else its
 // number of two digits (02.mp3); nullopt if there is none.
 [[nodiscard]] std::optional<std::filesystem::path> musicFile(const std::filesystem::path& folder, int track);
 

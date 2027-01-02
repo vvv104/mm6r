@@ -1,4 +1,5 @@
 find_package(miniaudio REQUIRED CONFIG)
+find_package(stb REQUIRED CONFIG)
 
 mm6r_add_module(audio
     SOURCES
@@ -12,4 +13,4 @@ mm6r_add_module(audio
 )
 
 # miniaudio stays an implementation detail of the mixer.
-target_link_libraries(mm6r_audio PRIVATE miniaudio::miniaudio)
+target_link_libraries(mm6r_audio PRIVATE miniaudio::miniaudio stb::stb)

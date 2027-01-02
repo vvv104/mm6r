@@ -91,7 +91,8 @@ keep the original's layout and contents and are drawn over the world.
 - **Smooth textures** up close instead of square pixels.
 - **Sound:** sounds come from where they are, and those behind the party are quieter and duller.
   The game's music plays from the `Music` folder (as with GrayFace's patch), changes with the night
-  and crossfades between tracks.
+  and crossfades between tracks. Files named `2` through `16` (or `02` through `09`)
+  can be WAV, MP3, FLAC or Ogg Vorbis (`.ogg`); Ogg Opus is not supported.
 - **Turn-based mode runs faster:** the four characters shoot one after another without
   waiting for each arrow, and monsters in close combat strike together.
 - **Keys:** quick save and load on F5 and F9, free look that follows Caps Lock, full screen on

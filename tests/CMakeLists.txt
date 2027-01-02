@@ -230,6 +230,8 @@ endif()
 
 target_compile_definitions(mm6r_tests PRIVATE MM6R_RULES_DIR="${PROJECT_SOURCE_DIR}/rules"
     MM6R_UI_DIR="${PROJECT_SOURCE_DIR}/ui" MM6R_LANG_DIR="${PROJECT_SOURCE_DIR}/lang")
+set_property(SOURCE unit/audio/test_mixer.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    MM6R_TEST_AUDIO_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures/audio")
 
 # Tool tests exist only when the tools are built.
 if(TARGET mm6tool_lib)

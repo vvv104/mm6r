@@ -559,7 +559,8 @@ int play(const Arguments& args) {
     if (foundMusic) {
         log->info("music: {}", musicDir.generic_string());
     } else {
-        log->warn("no music: no tracks (2.mp3 to 16.mp3, or .wav, .flac) in the Music or Sounds folder of {}",
+        log->warn("no music: no tracks (2.mp3 to 16.mp3, or .wav, .flac, .ogg Vorbis) in the Music or Sounds "
+                  "folder of {}",
                   gameDir->generic_string());
     }
     constexpr float kPercent = 100.0f;

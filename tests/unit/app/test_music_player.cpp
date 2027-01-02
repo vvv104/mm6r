@@ -61,6 +61,25 @@ TEST_CASE("musicFile finds a track's number of two digits too, its own number fi
     CHECK_FALSE(musicFile(music.path, 12).has_value()); // two digits already
 }
 
+TEST_CASE("musicFile and musicFolder find numbered Ogg tracks without changing format preference") {
+    const Folder game("mm6r-test-ogg-discovery");
+    const auto music = game.path / "Music";
+    std::filesystem::create_directory(music);
+    // Discovery only: empty files are enough; decoding has its own fixture.
+    std::ofstream(music / "02.OGG").close();
+    std::ofstream(music / "3.ogg").close();
+    std::ofstream(music / "theme.ogg").close();
+    CHECK(musicFolder(game.path) == music);
+    CHECK(musicFile(music, 2) == music / "02.OGG");
+    CHECK(musicFile(music, 3) == music / "3.ogg");
+    std::ofstream(music / "2.flac").close();
+    CHECK(musicFile(music, 2) == music / "2.flac");
+    std::ofstream(music / "2.ogg").close();
+    CHECK(musicFile(music, 2) == music / "2.flac");
+    std::ofstream(music / "3.opus").close();
+    CHECK(musicFile(music, 3) == music / "3.ogg");
+}
+
 TEST_CASE(
     "musicFolder takes the game's Music folder with tracks in it, else its Sounds folder (as GOG has them)") {
     const Folder game("mm6r-test-music-folder");

@@ -71,7 +71,7 @@
     "showOutline": "显示目标轮廓",
     "skipIntro": "跳过开场动画",
     "useSystemCursor": "使用系统光标",
-    "musicMissing": "未找到音乐：请将游戏音乐（2.mp3至16.mp3）放入游戏的Music文件夹",
+    "musicMissing": "未找到音乐。请将2.mp3至16.mp3放入Music或Sounds文件夹，也支持.wav、.flac和.ogg。",
     "preset": {"modern": "现代", "classic": "经典", "own": "自定义"},
     "presetTitle": "按键方案",
     "keysHint": "点击按键后按下新按键。按Esc清除绑定。",

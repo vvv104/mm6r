@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "support/data_path.h"
+#include "support/temp_dir.h"
 
 using mm6r::audio::Mixer;
 using mm6r::audio::Place;
@@ -107,6 +108,61 @@ TEST_CASE("Mixer plays music from a file over and over, from a time in, paused a
     CHECK_FALSE(mixer->music(file.parent_path() / "mm6r-no-such-music.wav", 0.0));
     CHECK_FALSE(mixer->musicTime().has_value());
     std::filesystem::remove(file);
+}
+
+TEST_CASE("Mixer streams Ogg Vorbis through Unicode paths, seeks, pauses, loops and crossfades") {
+    const mm6r::test::TempDir directory;
+    const auto folder = directory.path() / std::filesystem::path(u"\u97F3\u4E50");
+    std::filesystem::create_directory(folder);
+    const auto file = folder / "02.ogg";
+    std::filesystem::copy_file(std::filesystem::path(MM6R_TEST_AUDIO_DIR) / "silence.ogg", file);
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    REQUIRE(mixer->music(file, 0.25, false));
+    REQUIRE(mixer->musicTime().has_value());
+    CHECK(*mixer->musicTime() == doctest::Approx(0.25).epsilon(0.01));
+    mixer->update(0.1f);
+    CHECK(*mixer->musicTime() > 0.3);
+    mixer->pauseMusic(true);
+    const auto held = *mixer->musicTime();
+    mixer->update(0.1f);
+    CHECK(*mixer->musicTime() == doctest::Approx(held));
+    mixer->pauseMusic(false);
+    mixer->update(1.0f);
+    CHECK(mixer->musicEnded());
+    REQUIRE(mixer->music(file, 0.0, true, 0.05));
+    mixer->update(2.25f);
+    CHECK_FALSE(mixer->musicEnded());
+    REQUIRE(mixer->musicTime().has_value());
+    CHECK(*mixer->musicTime() < 1.0);
+    REQUIRE(mixer->music(file, 0.5, false, 0.05));
+    mixer->update(0.1f);
+    CHECK(*mixer->musicTime() > 0.5);
+    mixer->stopMusic(0.05);
+    mixer->update(0.1f);
+    CHECK_FALSE(mixer->musicTime().has_value());
+    directory.write("bad.ogg", "OggS truncated");
+    CHECK_FALSE(mixer->music(directory.path() / "bad.ogg"));
+}
+
+TEST_CASE("Mixer decodes supplied Ogg Vorbis music" * doctest::skip(!mm6r::test::hasData())) {
+    const auto folder = *mm6r::test::dataPath() / "Music";
+    if (!std::filesystem::is_directory(folder)) {
+        return;
+    }
+    const auto mixer = Mixer::open(true);
+    REQUIRE(mixer != nullptr);
+    for (const auto& entry : std::filesystem::directory_iterator(folder)) {
+        if (entry.path().extension() != ".ogg") {
+            continue;
+        }
+        INFO(entry.path().filename().string());
+        REQUIRE(mixer->music(entry.path(), 1.0, false));
+        REQUIRE(mixer->musicTime().has_value());
+        CHECK(*mixer->musicTime() >= 0.99);
+        mixer->update(0.2f);
+        CHECK(*mixer->musicTime() > 1.1);
+    }
 }
 
 TEST_CASE("Mixer loops a sound by its key till it is stopped or another takes its place") {

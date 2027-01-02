@@ -82,7 +82,7 @@ public:
     // How many sounds are playing.
     [[nodiscard]] std::size_t playing() const noexcept;
 
-    // Music: one file at a time (a WAV, an MP3, a FLAC) read as it plays,
+    // Music: one file at a time (WAV, MP3, FLAC or Ogg Vorbis) read as it plays,
     // flat, over and over (`loop`) or once, `from` seconds in the first
     // time; another takes its place, the one before going out over `fade`
     // seconds as it comes in over them. False (and none) if it cannot be
